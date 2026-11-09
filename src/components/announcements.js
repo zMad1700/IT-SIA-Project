@@ -4,6 +4,7 @@ import { icon, escapeHtml } from '../utils/dom.js';
 import { postTime } from '../utils/formatters.js';
 import { getCurrentUser } from '../services/auth.js';
 import { getAnnouncements } from '../services/storage.js';
+import { schools } from '../config/constants.js';
 
 export const reactionIdentity = user => user?.id || user?.email;
 
@@ -87,7 +88,7 @@ export const adminUpdatesMarkup = () =>
     <div class="card-header">
       <div>
         <h2 class="card-title">Campus Announcements</h2>
-        <p class="card-subtitle">Broadcast critical deadlines, grant notices, and updates to all enrolled students.</p>
+        <p class="card-subtitle">Publish accepted scholar names, campus advisories, and official student updates.</p>
       </div>
       <span class="status-pill status-pill-info">${icon('radio', 13)} Broadcast Center</span>
     </div>
@@ -98,6 +99,7 @@ export const adminUpdatesMarkup = () =>
             <label for="announcement-category">Category</label>
             <select id="announcement-category" class="pill-select compact-select">
               <option value="General Advisory">General Advisory</option>
+              <option value="New Scholar Admission">New Scholar Admission</option>
               <option value="Urgent Notice">Urgent Notice</option>
               <option value="Renewal Deadline">Renewal Deadline</option>
               <option value="Disbursement Notice">Disbursement Notice</option>
@@ -108,11 +110,7 @@ export const adminUpdatesMarkup = () =>
             <label for="announcement-target-school">Target Campus</label>
             <select id="announcement-target-school" class="pill-select compact-select">
               <option value="">All Campuses (Global Broadcast)</option>
-              <option value="Cor Jesu College">Cor Jesu College</option>
-              <option value="UM Digos College">UM Digos College</option>
-              <option value="Davao del Sur State College">Davao del Sur State College</option>
-              <option value="Holy Cross of Davao College">Holy Cross of Davao College</option>
-              <option value="University of Southeastern Philippines">University of Southeastern Philippines</option>
+              ${schools.map(school => `<option value="${escapeHtml(school)}">${escapeHtml(school)}</option>`).join('')}
             </select>
           </div>
           <label class="composer-checkbox-label">
@@ -120,7 +118,7 @@ export const adminUpdatesMarkup = () =>
             <span>Pin notice to top</span>
           </label>
         </div>
-        <textarea id="announcement-message" class="pill-textarea" maxlength="1000" placeholder="Write an announcement for all students..." required></textarea>
+        <textarea id="announcement-message" class="pill-textarea" maxlength="1000" placeholder="Write the announcement. For accepted scholars, include the names you want students to see..." required></textarea>
         <div class="composer-action-bar">
           <small class="composer-hint">${icon('info', 13)} Instantly visible in matching students' feeds and notifications.</small>
           <button class="primary-pill-btn" type="submit">

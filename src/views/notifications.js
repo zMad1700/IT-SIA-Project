@@ -133,8 +133,8 @@ export const notificationsPage = () => {
                           destinationLabel = 'View Schedule & Deadlines';
                           destinationIcon = 'calendar-clock';
                         } else if (item.type === 'application') {
-                          destinationRoute = isAdmin ? 'applications' : 'scholarships';
-                          destinationLabel = isAdmin ? 'Open Applications Queue' : 'Track My Application';
+                          destinationRoute = isAdmin ? 'applications' : 'overview';
+                          destinationLabel = isAdmin ? 'Open Applications Queue' : 'View Dashboard';
                           destinationIcon = 'award';
                         } else if (item.type === 'help') {
                           destinationRoute = isAdmin ? 'help-requests' : 'help-center';

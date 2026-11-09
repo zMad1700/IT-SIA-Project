@@ -6,3 +6,7 @@ dist/
 
 .vercel
 .env*
+
+# Keep local scholarship workbook data out of future commits
+CJC-Renewal-1st-sem-2026-27.xlsx
+*.xlsx

@@ -2,11 +2,13 @@
 
 import { icon, escapeHtml } from '../../utils/dom.js';
 import { formatSchedule } from '../../utils/formatters.js';
-import { getTotalScholars, getScholarsByType } from '../../utils/analytics.js';
+import { getOldScholars } from '../../utils/analytics.js';
 import { schools } from '../../config/constants.js';
-import { getRenewalDeadlines, getRenewalSchedules, getHelpRequests, getApplicationsCache, getAccounts } from '../../services/storage.js';
+import { getRenewalDeadlines, getRenewalSchedules, getPendingHelpCenterRequests, getApplicationsCache, getAccounts } from '../../services/storage.js';
+import { getAcademicTerms, getTermRoster, getAllAcademicTermSnapshots, getSelectedAcademicTerm, academicTermLabel } from '../../services/academicTerms.js';
 import { sidebar, topbar, stat } from '../../components/layout.js';
 import { refresh } from '../../events.js';
+import { buildDateBuckets } from '../../utils/analytics.js';
 
 export const renewalDeadlineManager = () => {
   const schedules = getRenewalDeadlines();
@@ -102,8 +104,7 @@ export const renewalScheduleManager = () =>
   </section>`;
 
 export const needsReviewMarkup = () => {
-  const requests = getHelpRequests()
-    .filter(request => request.status === 'Pending')
+  const requests = getPendingHelpCenterRequests()
     .slice(-3)
     .reverse();
 
@@ -152,11 +153,20 @@ export const needsReviewMarkup = () => {
 };
 
 let dashboardChartRange = '6';
-let dashboardTerm = 'academic-year';
+let graduationChartPeriod = 'yearly';
+let graduationYearFilter = 'all';
+let dashboardTotalCategory = 'total';
 
-export const setDashboardChartOptions = ({ range, term } = {}) => {
+export const setDashboardChartOptions = ({ range, graduationPeriod, graduationYear } = {}) => {
   if (range) dashboardChartRange = range;
-  if (term) dashboardTerm = term;
+  if (graduationPeriod) graduationChartPeriod = graduationPeriod;
+  if (graduationYear) graduationYearFilter = graduationYear;
+};
+
+export const setDashboardTotalCategory = category => {
+  if (['total', 'old', 'active', 'inactive'].includes(category)) {
+    dashboardTotalCategory = category;
+  }
 };
 
 const getMonthlyChartData = (monthsCount = 6) => {
@@ -165,10 +175,10 @@ const getMonthlyChartData = (monthsCount = 6) => {
   const now = new Date();
   const months = [];
   for (let i = monthsCount - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const label = d.toLocaleString('en-US', { month: 'short' });
-    const year = d.getFullYear();
-    const month = d.getMonth();
+    const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const label = date.toLocaleString('en-US', { month: 'short' });
+    const year = date.getFullYear();
+    const month = date.getMonth();
     const appCount = applications.filter(a => {
       const date = new Date(a.submitted_at || a.created_at);
       return date.getFullYear() === year && date.getMonth() === month;
@@ -182,19 +192,127 @@ const getMonthlyChartData = (monthsCount = 6) => {
   return months;
 };
 
+const schoolDonutPalette = ['#4f83c2', '#13a6b7', '#8a63d2', '#db9c42', '#3f9b72', '#d46b75', '#6574c9', '#82934b'];
+
 export const adminDashboard = () => {
   const app = document.querySelector('#app');
   if (!app) return;
 
   const schedules = getRenewalSchedules();
-  const oldScholars = getScholarsByType('Old scholar').length;
-  const newScholars = getScholarsByType('New scholar').length;
-  const total = getTotalScholars() || 1;
-  const oldRatio = Math.round((oldScholars / total) * 100);
-  const pendingCount = getHelpRequests().filter(r => r.status === 'Pending').length;
+  const selectedTerm = getSelectedAcademicTerm();
+  const semesterRandomized = Boolean(selectedTerm?.records?.some(record => record.randomizedForDemo));
+  const availableTerms = getAcademicTerms();
+  const termRoster = getTermRoster(getAccounts());
+  const oldAccounts = termRoster.filter(account => account.scholarStatus === 'Old scholar');
+  const activeAccounts = termRoster.filter(account => account.scholarStatus === 'Active');
+  const inactiveAccounts = termRoster.filter(account => ['Non-active', 'Inactive'].includes(account.scholarStatus));
+  const newAccounts = termRoster.filter(account => account.isNewThisTerm && account.scholarStatus === 'Active');
+  const continuingActiveAccounts = activeAccounts.filter(account => !account.isNewThisTerm);
+  const oldScholars = oldAccounts.length;
+  const newScholars = newAccounts.length;
+  const activeScholars = activeAccounts.length;
+  const inactiveScholars = inactiveAccounts.length;
+  const total = termRoster.length;
+  const totalCategoryOptions = {
+    total: { label: 'Total Scholars', count: total },
+    old: { label: 'Old Scholar Total', count: oldScholars },
+    active: { label: 'Active Scholar Total', count: activeScholars },
+    inactive: { label: 'Inactive Scholar Total', count: inactiveScholars }
+  };
+  const selectedTotalCategory = totalCategoryOptions[dashboardTotalCategory] || totalCategoryOptions.total;
+  const pendingCount = getPendingHelpCenterRequests().length;
   const chartData = getMonthlyChartData(Number(dashboardChartRange) || 6);
   const chartHighest = Math.max(...chartData.map(d => d.count), 1);
-  const chartTotal = chartData.reduce((sum, d) => sum + d.count, 0) || getTotalScholars();
+  const chartTotal = chartData.reduce((sum, d) => sum + d.count, 0);
+  const graduationAccounts = new Map();
+  [...getOldScholars(), ...getAllAcademicTermSnapshots()]
+    .filter(account => account.scholarStatus === 'Old scholar')
+    .forEach(account => graduationAccounts.set(String(account.id || account.email).toLowerCase(), account));
+  const graduatedAccounts = [...graduationAccounts.values()];
+  const datedGraduates = graduatedAccounts.filter(account =>
+    account.graduatedAt && !Number.isNaN(new Date(`${account.graduatedAt}T12:00:00`).getTime())
+  );
+  const graduationDate = account => new Date(`${account.graduatedAt}T12:00:00`);
+  const datedGraduationYears = datedGraduates
+    .map(account => graduationDate(account).getFullYear())
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
+  const graduationYears = [...new Set(datedGraduationYears)];
+  const filteredGraduates = graduationYearFilter === 'all'
+    ? datedGraduates
+    : datedGraduates.filter(account => String(graduationDate(account).getFullYear()) === graduationYearFilter);
+  const filteredGraduationYears = filteredGraduates.map(account => graduationDate(account).getFullYear());
+  const graduationChartData = graduationChartPeriod === 'yearly' && filteredGraduationYears.length
+    ? Array.from(
+        { length: Math.max(...filteredGraduationYears) - Math.min(...filteredGraduationYears) + 1 },
+        (_, index) => {
+          const year = Math.min(...filteredGraduationYears) + index;
+          return {
+            key: String(year),
+            label: String(year),
+            count: filteredGraduates.filter(account => graduationDate(account).getFullYear() === year).length
+          };
+        }
+      )
+    : graduationChartPeriod === 'monthly'
+      ? Array.from({ length: 12 }, (_, index) => ({
+          key: String(index),
+          label: new Intl.DateTimeFormat(undefined, { month: 'short' }).format(new Date(2020, index, 1)),
+          count: filteredGraduates.filter(account => graduationDate(account).getMonth() === index).length
+        }))
+      : graduationChartPeriod === 'daily'
+        ? Array.from({ length: 31 }, (_, index) => ({
+            key: String(index + 1),
+            label: String(index + 1),
+            count: filteredGraduates.filter(account => graduationDate(account).getDate() === index + 1).length
+          }))
+        : buildDateBuckets(filteredGraduates, graduationChartPeriod, graduationDate);
+  const graduationChartHighest = Math.max(...graduationChartData.map(item => item.count), 1);
+  const graduationChartTotal = graduationYearFilter === 'all' ? graduatedAccounts.length : filteredGraduates.length;
+  const schoolDistributionCategory = {
+    total: { title: 'Student Distribution by School', label: 'Students' },
+    old: { title: 'Old Scholars by School', label: 'Old Scholars' },
+    active: { title: 'Active Scholars by School', label: 'Active Scholars' },
+    inactive: { title: 'Inactive Scholars by School', label: 'Inactive Scholars' }
+  }[dashboardTotalCategory] || { title: 'Student Distribution by School', label: 'Students' };
+  const schoolAccounts = {
+    total: termRoster,
+    old: oldAccounts,
+    active: activeAccounts,
+    inactive: inactiveAccounts
+  }[dashboardTotalCategory] || termRoster;
+  const schoolNames = [...new Set([
+    ...schools,
+    ...schoolAccounts.map(account => account.school?.trim() || 'School not assigned')
+  ])];
+  const schoolDistribution = schoolNames.map((school, index) => ({
+    school,
+    count: schoolAccounts.filter(account => (account.school?.trim() || 'School not assigned') === school).length,
+    color: schoolDonutPalette[index % schoolDonutPalette.length]
+  }));
+  const schoolDonutCircumference = 2 * Math.PI * 38;
+  let schoolDonutOffset = 0;
+  const schoolDonutSegments = schoolDistribution.filter(item => item.count > 0).map(item => {
+    const segmentLength = (item.count / (schoolAccounts.length || 1)) * schoolDonutCircumference;
+    const segment = `<circle cx="50" cy="50" r="38" fill="none" stroke="${item.color}" stroke-width="12" stroke-dasharray="${segmentLength} ${schoolDonutCircumference - segmentLength}" stroke-dashoffset="${-schoolDonutOffset}" stroke-linecap="butt"></circle>`;
+    schoolDonutOffset += segmentLength;
+    return segment;
+  }).join('');
+  const scholarStatusPalette = ['#8a63d2', '#3f9b72', '#d46b75', '#13a6b7'];
+  const scholarStatusDistribution = [
+    { label: 'Old Scholars', count: oldAccounts.length },
+    { label: 'Active Scholars', count: continuingActiveAccounts.length },
+    { label: 'Inactive Scholars', count: inactiveAccounts.length },
+    { label: 'New Scholars', count: newAccounts.length }
+  ].map((item, index) => ({ ...item, color: scholarStatusPalette[index] }));
+  const statusDonutCircumference = 2 * Math.PI * 38;
+  let statusDonutOffset = 0;
+  const statusDonutSegments = scholarStatusDistribution.filter(item => item.count > 0).map(item => {
+    const segmentLength = (item.count / (termRoster.length || 1)) * statusDonutCircumference;
+    const segment = `<circle cx="50" cy="50" r="38" fill="none" stroke="${item.color}" stroke-width="12" stroke-dasharray="${segmentLength} ${statusDonutCircumference - segmentLength}" stroke-dashoffset="${-statusDonutOffset}" stroke-linecap="butt"></circle>`;
+    statusDonutOffset += segmentLength;
+    return segment;
+  }).join('');
 
   app.innerHTML = `<div class="portal admin">
     <div class="sidebar-backdrop"></div>
@@ -205,17 +323,23 @@ export const adminDashboard = () => {
         <!-- Page Header matching Reference Hero -->
         <section class="dashboard-hero-header">
           <div class="hero-header-text">
-            <h1 class="hero-page-title">Analytics Activity - Current Term</h1>
-            <p class="hero-page-subtitle">Stay updated with real-time scholarship distribution and student records.</p>
+            <h1 class="hero-page-title">Analytics Activity</h1>
+            <p class="hero-page-subtitle">${selectedTerm ? academicTermLabel(selectedTerm) : 'Select an academic term'} - Scholarship distribution and student records.</p>
           </div>
           <div class="hero-header-actions">
-            <div class="select-pill-wrapper">
-              <select id="dashboard-term-filter" class="pill-select" aria-label="Filter period">
-                <option value="academic-year" ${dashboardTerm === 'academic-year' ? 'selected' : ''}>Academic Year 2026-2027</option>
-                <option value="first-semester" ${dashboardTerm === 'first-semester' ? 'selected' : ''}>First Semester</option>
-                <option value="second-semester" ${dashboardTerm === 'second-semester' ? 'selected' : ''}>Second Semester</option>
+            <div class="select-pill-wrapper academic-term-select-wrap">
+              <select id="academic-term-select" class="pill-select" aria-label="Select academic term">
+                ${availableTerms.map(term => `<option value="${escapeHtml(term.key)}" ${term.key === selectedTerm?.key ? 'selected' : ''}>${escapeHtml(academicTermLabel(term))}</option>`).join('')}
               </select>
             </div>
+            <button class="secondary-pill-btn" type="button" data-start-next-term title="Create the next semester using this term as its starting roster">
+              ${icon('calendar-plus', 15)}
+              <span>Start Next Semester</span>
+            </button>
+            ${selectedTerm?.semester === 'Second Semester' && !semesterRandomized ? `<button class="secondary-pill-btn" type="button" data-randomize-semester title="Create a one-time demo variation for active status and school distribution">
+              ${icon('shuffle', 15)}
+              <span>Randomize Semester</span>
+            </button>` : ''}
             <button class="secondary-pill-btn" type="button" data-export-excel title="Export scholars list as Excel spreadsheet">
               ${icon('download', 15)}
               <span>Export Excel</span>
@@ -231,11 +355,30 @@ export const adminDashboard = () => {
           </div>
         </section>
 
-        <!-- 4-Card Metric Row matching Reference -->
-        <section class="stats-grid-modern">
-          ${stat('Total Scholars', getTotalScholars(), '+4.8%', 'users', 'blue', 'applicants')}
-          ${stat('Active Old Scholars', oldScholars, '+3.2%', 'award', 'cyan', 'scholarships')}
-          ${stat('New Scholars', newScholars, '+8.5%', 'sparkles', 'green', 'scholars')}
+        <!-- Scholar status metrics plus the separate pending review count -->
+        <section class="stats-grid-modern dashboard-stat-grid">
+          <article class="modern-card stat-card modern-stat-card total-card" id="total-scholar-card">
+            <div class="stat-card-header">
+              <div class="stat-icon-box blue">${icon('users', 20)}</div>
+            </div>
+            <div class="stat-card-body">
+              <h3 class="stat-metric-value" id="total-scholar-count">${selectedTotalCategory.count}</h3>
+              <p class="stat-metric-label" id="total-scholar-label">${selectedTotalCategory.label}</p>
+            </div>
+            <div class="stat-card-footer total-scholar-footer">
+              <select id="total-scholar-category" class="total-scholar-select" aria-label="Choose scholar total">
+                <option value="total" ${dashboardTotalCategory === 'total' ? 'selected' : ''}>Total Scholars</option>
+                <option value="old" ${dashboardTotalCategory === 'old' ? 'selected' : ''}>Old Scholar Total</option>
+                <option value="active" ${dashboardTotalCategory === 'active' ? 'selected' : ''}>Active Scholar Total</option>
+                <option value="inactive" ${dashboardTotalCategory === 'inactive' ? 'selected' : ''}>Inactive Scholar Total</option>
+              </select>
+              <button class="total-scholar-details" type="button" data-total-scholar-details>View details ${icon('arrow-right', 14)}</button>
+            </div>
+          </article>
+          ${stat('Old Scholars', null, '', 'award', 'cyan', 'scholarships')}
+          ${stat('Active Scholars', null, '', 'user-check', 'green', 'active-total')}
+          ${stat('New Scholars', null, '', 'sparkles', 'purple', 'scholars')}
+          ${stat('Inactive Scholars', null, '', 'user-x', 'rose', 'inactive')}
           ${stat('Pending Review', pendingCount, pendingCount > 0 ? '-1.2%' : '0.0%', 'clock-3', 'purple', 'review')}
         </section>
 
@@ -297,43 +440,32 @@ export const adminDashboard = () => {
           <article class="modern-card distribution-card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Scholar Distribution</h2>
+                <h2 class="card-title">${schoolDistributionCategory.title}</h2>
                 <div class="chart-kpi-summary">
-                  <span class="chart-big-number">${oldRatio}%</span>
-                  <span class="stat-trend-badge trend-up">
-                    ${icon('arrow-up-right', 13)}
-                    <span>Active Rate</span>
-                  </span>
+                  <span class="chart-big-number">${schoolAccounts.length}</span>
+                  <span class="chart-legend-pill">${schoolDistribution.filter(item => item.count > 0).length} schools represented</span>
                 </div>
               </div>
-              <button class="more-options-btn" type="button" data-toggle-distribution-details aria-label="Toggle distribution breakdown">${icon('more-horizontal', 18)}</button>
             </div>
 
             <div class="donut-visual-wrap">
-              <div class="donut-chart-svg">
-                <svg viewBox="0 0 100 100" class="donut-svg">
-                  <!-- Background Circle -->
+              <div class="donut-chart-svg school-distribution-donut">
+                <svg viewBox="0 0 100 100" class="donut-svg" aria-hidden="true">
                   <circle cx="50" cy="50" r="38" fill="none" stroke="var(--line)" stroke-width="12"></circle>
-                  <!-- Cyan Segment (New Scholars) -->
-                  <circle cx="50" cy="50" r="38" fill="none" stroke="#06b6d4" stroke-width="12"
-                    stroke-dasharray="238.7" stroke-dashoffset="180" stroke-linecap="round"></circle>
-                  <!-- Royal Blue Segment (Old Scholars) -->
-                  <circle cx="50" cy="50" r="38" fill="none" stroke="#2563eb" stroke-width="12"
-                    stroke-dasharray="238.7" stroke-dashoffset="60" stroke-linecap="round"></circle>
-                  <!-- Violet Segment (Review) -->
-                  <circle cx="50" cy="50" r="38" fill="none" stroke="#8b5cf6" stroke-width="12"
-                    stroke-dasharray="238.7" stroke-dashoffset="20" stroke-linecap="round"></circle>
+                  <g>${schoolDonutSegments}</g>
                 </svg>
                 <div class="donut-center-metric">
-                  <strong>${oldRatio}%</strong>
-                  <small>Active</small>
+                  <strong>${schoolAccounts.length}</strong>
+                  <small>${schoolDistributionCategory.label}</small>
                 </div>
               </div>
 
-              <div class="donut-legend-row">
-                <span class="donut-legend-item"><b class="legend-dot blue-dot"></b> Old Scholars</span>
-                <span class="donut-legend-item"><b class="legend-dot cyan-dot"></b> New Scholars</span>
-                <span class="donut-legend-item"><b class="legend-dot purple-dot"></b> Pending</span>
+              <div class="donut-legend-row school-distribution-legend">
+                ${schoolDistribution.filter(item => item.count > 0).map(item => `
+                  <span class="donut-legend-item" title="${escapeHtml(item.school)}: ${item.count} ${schoolDistributionCategory.label.toLowerCase()}">
+                    <b class="school-distribution-dot" style="--school-color:${item.color}"></b>
+                    <span>${escapeHtml(item.school)} · ${item.count}</span>
+                  </span>`).join('') || '<span class="school-distribution-empty">No student accounts have been assigned to a school yet.</span>'}
               </div>
 
               <div id="distribution-details" class="distribution-details-box" style="margin-top:12px;padding:8px 12px;background:var(--card-subtle);border-radius:var(--radius-sm);font-size:12px;color:var(--muted);text-align:center;" hidden>
@@ -341,6 +473,105 @@ export const adminDashboard = () => {
               </div>
             </div>
           </article>
+
+          <!-- Scholar status distribution. New scholars are excluded from Active to keep segments exclusive. -->
+          <article class="modern-card distribution-card scholar-status-distribution-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Scholar Distribution by Status</h2>
+                <div class="chart-kpi-summary">
+                  <span class="chart-big-number">${termRoster.length}</span>
+                  <span class="chart-legend-pill">${academicTermLabel(selectedTerm)} roster</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="donut-visual-wrap">
+              <div class="donut-chart-svg school-distribution-donut">
+                <svg viewBox="0 0 100 100" class="donut-svg" aria-hidden="true">
+                  <circle cx="50" cy="50" r="38" fill="none" stroke="var(--line)" stroke-width="12"></circle>
+                  <g>${statusDonutSegments}</g>
+                </svg>
+                <div class="donut-center-metric">
+                  <strong>${termRoster.length}</strong>
+                  <small>Scholars</small>
+                </div>
+              </div>
+
+              <div class="donut-legend-row school-distribution-legend scholar-status-legend">
+                ${scholarStatusDistribution.map(item => `
+                  <span class="donut-legend-item" title="${item.label}: ${item.count}">
+                    <b class="school-distribution-dot" style="--school-color:${item.color}"></b>
+                    <span>${item.label} · ${item.count}</span>
+                  </span>`).join('')}
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- Old scholars grouped by their recorded graduation date -->
+        <section class="modern-card graduation-chart-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Graduated Scholars</h2>
+              <p class="card-subtitle">Old Scholars grouped by their recorded graduation date.</p>
+              <div class="chart-kpi-summary">
+                <span class="chart-big-number">${graduationChartTotal} <small>Graduated</small></span>
+                <span class="chart-legend-pill">${graduationYearFilter === 'all' ? datedGraduates.length : filteredGraduates.length} dates recorded</span>
+              </div>
+            </div>
+            <div class="chart-header-actions">
+              <div class="chart-legend-pill">
+                <span class="legend-dot graduation-legend-dot"></span>
+                <span class="legend-label">Graduated</span>
+              </div>
+              <div class="graduation-chart-filters">
+                <div class="select-pill-wrapper">
+                  <select id="graduation-year-filter" class="pill-select compact-select" aria-label="Filter graduates by year">
+                    <option value="all" ${graduationYearFilter === 'all' ? 'selected' : ''}>All years</option>
+                    ${graduationYears.map(year => `<option value="${year}" ${graduationYearFilter === String(year) ? 'selected' : ''}>${year}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="select-pill-wrapper">
+                  <select id="graduation-chart-period" class="pill-select compact-select" aria-label="Graduated chart period">
+                    <option value="yearly" ${graduationChartPeriod === 'yearly' ? 'selected' : ''}>Year</option>
+                    <option value="monthly" ${graduationChartPeriod === 'monthly' ? 'selected' : ''}>Month</option>
+                    <option value="daily" ${graduationChartPeriod === 'daily' ? 'selected' : ''}>Day</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          ${datedGraduates.length
+            ? `<div class="chart-modern-container graduation-chart-modern-container" data-period="${graduationChartPeriod}" role="img" aria-label="${filteredGraduates.length} Old Scholars grouped by graduation date">
+                <div class="bars-modern">
+                  ${graduationChartData.map(item => {
+                    const percent = Math.max(Math.round((item.count / graduationChartHighest) * 100), item.count ? 15 : 6);
+                    return `<div class="bar-col">
+                      <div class="bar-fill-track">
+                        <i style="height:${percent}%" title="${item.count} graduated in ${escapeHtml(item.label)}"></i>
+                      </div>
+                      <span class="bar-col-label">${escapeHtml(item.label)}</span>
+                    </div>`;
+                  }).join('')}
+                </div>
+              </div>
+              <details class="graduation-date-details">
+                <summary>View graduation dates (${filteredGraduates.length})</summary>
+                <div class="graduation-date-list">
+                  ${[...filteredGraduates]
+                    .sort((a, b) => graduationDate(b) - graduationDate(a))
+                    .map(account => `<div class="graduation-date-row">
+                      <span><strong>${escapeHtml(account.name || `${account.firstName || ''} ${account.lastName || ''}`.trim() || 'Scholar')}</strong><small>${escapeHtml(account.school || 'School not assigned')}</small></span>
+                      <time datetime="${escapeHtml(account.graduatedAt)}">${new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeZone: 'UTC' }).format(graduationDate(account))}</time>
+                    </div>`).join('')}
+                </div>
+              </details>`
+            : `<div class="graduation-chart-empty">
+                ${icon('graduation-cap', 20)}
+                <span>Add graduation dates in the Old Scholars table to see them grouped here.</span>
+              </div>`}
         </section>
 
         <!-- Renewal Managers -->

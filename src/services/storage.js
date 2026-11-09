@@ -1,12 +1,13 @@
 // LocalStorage caching and cloud synchronization for operational data
 
 import { supabase } from './supabase.js';
+import { schools } from '../config/constants.js';
 
 let accountsCache = [];
 let scholarshipCatalog = [];
 let applicationsCache = [];
 
-export const DEFAULT_DEMO_ACCOUNTS = [
+const INITIAL_DEMO_ACCOUNTS = [
   {
     id: 'demo-student-juan',
     email: 'student@scholarhub.local',
@@ -56,8 +57,181 @@ export const DEFAULT_DEMO_ACCOUNTS = [
     role: 'user',
     bio: 'First-year computer science scholar striving for academic excellence.',
     registeredAt: '2026-09-05T10:30:00.000Z'
+  },
+  {
+    id: 'demo-student-olivia', email: 'olivia@scholarhub.local', name: 'Olivia Martinez',
+    firstName: 'Olivia', middleName: 'A.', lastName: 'Martinez', phone: '0917 222 3001',
+    school: 'SC Padada', yearLevel: 'Graduated', year: 'Graduated', graduatedAt: '2024-03-22', course: 'BS Psychology',
+    scholarType: 'Old scholar', requirementsStatus: 'Complete', scholarStatus: 'Old scholar',
+    role: 'user', addedByAdmin: true, registeredAt: '2026-09-10T08:00:00.000Z'
+  },
+  {
+    id: 'demo-student-joshua', email: 'joshua@scholarhub.local', name: 'Joshua Lim',
+    firstName: 'Joshua', middleName: 'B.', lastName: 'Lim', phone: '0917 222 3002',
+    school: 'Polytechnic', yearLevel: 'Graduated', year: 'Graduated', graduatedAt: '2023-10-15', course: 'BS Accountancy',
+    scholarType: 'Old scholar', requirementsStatus: 'Complete', scholarStatus: 'Old scholar',
+    role: 'user', addedByAdmin: true, registeredAt: '2026-09-11T08:00:00.000Z'
+  },
+  {
+    id: 'demo-student-angela', email: 'angela@scholarhub.local', name: 'Angela Reyes',
+    firstName: 'Angela', middleName: 'C.', lastName: 'Reyes', phone: '0917 222 3003',
+    school: 'UM Bansalan', yearLevel: '1st Year', year: '1st Year', course: 'BS Information Systems',
+    scholarType: 'New scholar', requirementsStatus: 'Complete', scholarStatus: 'Active',
+    role: 'user', addedByAdmin: true, registeredAt: '2026-09-12T08:00:00.000Z'
+  },
+  {
+    id: 'demo-student-mark', email: 'mark@scholarhub.local', name: 'Mark Castillo',
+    firstName: 'Mark', middleName: 'D.', lastName: 'Castillo', phone: '0917 222 3004',
+    school: 'Serapion', yearLevel: '2nd Year', year: '2nd Year', course: 'BS Agriculture',
+    scholarType: 'New scholar', requirementsStatus: 'Lacking', scholarStatus: 'Active',
+    role: 'user', addedByAdmin: true, registeredAt: '2026-09-13T08:00:00.000Z'
+  },
+  {
+    id: 'demo-student-sofia', email: 'sofia@scholarhub.local', name: 'Sofia Mendoza',
+    firstName: 'Sofia', middleName: 'E.', lastName: 'Mendoza', phone: '0917 222 3005',
+    school: 'SPAC', yearLevel: '3rd Year', year: '3rd Year', course: 'BS Education',
+    scholarType: 'Old scholar', requirementsStatus: 'Complete', scholarStatus: 'Non-active',
+    role: 'user', addedByAdmin: true, registeredAt: '2026-09-14T08:00:00.000Z'
+  },
+  {
+    id: 'demo-student-rafael', email: 'rafael@scholarhub.local', name: 'Rafael Garcia',
+    firstName: 'Rafael', middleName: 'F.', lastName: 'Garcia', phone: '0917 222 3006',
+    school: "ST Mary's", yearLevel: '4th Year', year: '4th Year', course: 'BS Criminology',
+    scholarType: 'New scholar', requirementsStatus: 'Lacking', scholarStatus: 'Non-active',
+    role: 'user', addedByAdmin: true, registeredAt: '2026-09-15T08:00:00.000Z'
   }
 ];
+
+const TARGET_STUDENTS_BY_SCHOOL = {
+  'Cor Jesu College': 87,
+  SPAC: 59,
+  "ST Mary's": 69,
+  'SC Padada': 84,
+  Polytechnic: 91,
+  Serapion: 47,
+  'UM Digos': 98,
+  'UM Bansalan': 43
+};
+
+const createAdditionalDemoAccount = (school, schoolIndex, index) => {
+  const firstNames = ['Amara', 'Benjamin', 'Chloe', 'Darius', 'Elise', 'Francis', 'Grace', 'Harvey', 'Ivy', 'Jacob', 'Kyla', 'Luis'];
+  const lastNames = ['Aquino', 'Bautista', 'Cabrera', 'Domingo', 'Estrada', 'Flores', 'Gutierrez', 'Hernandez', 'Ilagan', 'Jimenez', 'King', 'Luna'];
+  const courses = [
+    'BS Information Technology', 'BS Computer Science', 'BS Information Systems',
+    'BS Business Administration', 'BS Accountancy', 'BS Education',
+    'BS Criminology', 'BS Hospitality Management', 'BS Psychology', 'BS Agriculture'
+  ];
+  const years = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
+  const statuses = ['Old scholar', 'Active', 'Non-active'];
+
+  const studentIndex = index - 1;
+  const firstName = firstNames[(schoolIndex * 3 + studentIndex) % firstNames.length];
+  const lastName = lastNames[(schoolIndex + studentIndex * 2) % lastNames.length];
+  const scholarStatus = statuses[(schoolIndex + studentIndex) % statuses.length];
+  const scholarType = scholarStatus === 'Old scholar' || studentIndex % 2 === 0 ? 'Old scholar' : 'New scholar';
+  const emailSchool = school.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+  return {
+    id: `demo-${emailSchool}-${index}`,
+    email: `sample.${emailSchool}.${index}@scholarhub.local`,
+    name: `${firstName} ${lastName}`,
+    firstName,
+    middleName: `${String.fromCharCode(65 + ((schoolIndex + studentIndex) % 26))}.`,
+    lastName,
+    phone: `0917 300 ${String(schoolIndex + 1).padStart(2, '0')}${String(index).padStart(2, '0')}`,
+    school,
+    yearLevel: scholarStatus === 'Old scholar' ? 'Graduated' : years[(schoolIndex + studentIndex) % years.length],
+    year: scholarStatus === 'Old scholar' ? 'Graduated' : years[(schoolIndex + studentIndex) % years.length],
+    graduatedAt: scholarStatus === 'Old scholar'
+      ? `${2022 + ((schoolIndex + studentIndex) % 5)}-${String(((schoolIndex * 3 + studentIndex) % 12) + 1).padStart(2, '0')}-${String(((studentIndex * 7 + schoolIndex * 3) % 28) + 1).padStart(2, '0')}`
+      : '',
+    course: courses[(schoolIndex * 2 + studentIndex) % courses.length],
+    scholarType,
+    requirementsStatus: scholarStatus === 'Old scholar' || (schoolIndex + studentIndex) % 3 !== 0 ? 'Complete' : 'Lacking',
+    scholarStatus,
+    role: 'user',
+    addedByAdmin: true,
+    demoRecord: true,
+    registeredAt: new Date(Date.UTC(2026, 8, 16 + schoolIndex, 8 + studentIndex)).toISOString()
+  };
+};
+
+export const DEFAULT_DEMO_ACCOUNTS = INITIAL_DEMO_ACCOUNTS;
+
+const PENDING_EXCEL_IMPORTS_KEY = 'scholarHubPendingExcelImports';
+
+export const getPendingExcelImports = () => {
+  try {
+    const pending = JSON.parse(localStorage.getItem(PENDING_EXCEL_IMPORTS_KEY) || '[]');
+    return Array.isArray(pending) ? pending : [];
+  } catch {
+    return [];
+  }
+};
+
+export const savePendingExcelImports = imports => {
+  const pending = Array.isArray(imports) ? imports : [];
+  try {
+    localStorage.setItem(PENDING_EXCEL_IMPORTS_KEY, JSON.stringify(pending));
+  } catch (error) {
+    console.warn('Could not save pending Excel imports:', error);
+  }
+};
+
+const getLocallyApprovedExcelImports = () => {
+  try {
+    const accounts = JSON.parse(localStorage.getItem('scholarHubAccounts') || '[]');
+    return Array.isArray(accounts) ? accounts.filter(account => account?.importedFromExcel) : [];
+  } catch {
+    return [];
+  }
+};
+
+const mergeDemoAccountsWithinSchoolLimit = accounts => {
+  const list = accounts.map(account => {
+    if (!account?.id?.startsWith('demo-')) return account;
+    if (account.scholarStatus === 'Old scholar') {
+      const stableKey = `${account.id}${account.email || ''}`;
+      const seed = [...stableKey].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+      const graduatedAt = account.graduatedAt || `${2022 + (seed % 5)}-${String((seed % 12) + 1).padStart(2, '0')}-${String((seed % 28) + 1).padStart(2, '0')}`;
+      return { ...account, yearLevel: 'Graduated', year: 'Graduated', graduatedAt, requirementsStatus: 'Complete' };
+    }
+    if (['Graduated', 'Graduating'].includes(account.yearLevel || account.year)) {
+      return { ...account, yearLevel: '4th Year', year: '4th Year' };
+    }
+    return account;
+  });
+  const emailIndex = new Set(list.map(account => account?.email?.toLowerCase()).filter(Boolean));
+  const schoolCounts = new Map();
+  list.filter(account => account?.role === 'user').forEach(account => {
+    if (account.school) schoolCounts.set(account.school, (schoolCounts.get(account.school) || 0) + 1);
+  });
+
+  DEFAULT_DEMO_ACCOUNTS.forEach(demo => {
+    const email = demo.email.toLowerCase();
+    if (emailIndex.has(email)) return;
+    const count = schoolCounts.get(demo.school) || 0;
+    if (count >= 100) return;
+    list.push(demo);
+    emailIndex.add(email);
+    schoolCounts.set(demo.school, count + 1);
+  });
+
+  schools.forEach((school, schoolIndex) => {
+    const targetCount = TARGET_STUDENTS_BY_SCHOOL[school];
+    let count = schoolCounts.get(school) || 0;
+    for (let index = 1; count < targetCount && index <= targetCount; index++) {
+      const demo = createAdditionalDemoAccount(school, schoolIndex, index);
+      const email = demo.email.toLowerCase();
+      if (emailIndex.has(email)) continue;
+      list.push(demo);
+      emailIndex.add(email);
+      count++;
+    }
+    schoolCounts.set(school, count);
+  });
+  return list;
+};
 
 export const getAccounts = () => {
   let list = accountsCache;
@@ -74,18 +248,17 @@ export const getAccounts = () => {
   }
 
   if (!Array.isArray(list) || !list.length) {
-    list = [...DEFAULT_DEMO_ACCOUNTS];
+    list = mergeDemoAccountsWithinSchoolLimit(DEFAULT_DEMO_ACCOUNTS);
   } else {
     const emailIndexMap = new Map();
     list.forEach((acc, idx) => {
       if (acc && acc.email) emailIndexMap.set(acc.email.toLowerCase(), idx);
     });
 
+    list = mergeDemoAccountsWithinSchoolLimit(list);
     DEFAULT_DEMO_ACCOUNTS.forEach(demo => {
       const existingIdx = emailIndexMap.get(demo.email.toLowerCase());
-      if (existingIdx === undefined) {
-        list.push(demo);
-      } else if (!list[existingIdx].password) {
+      if (existingIdx !== undefined && !list[existingIdx].password) {
         list[existingIdx] = { ...demo, ...list[existingIdx], password: demo.password };
       }
     });
@@ -96,7 +269,7 @@ export const getAccounts = () => {
 };
 
 export const saveAccounts = accounts => {
-  const list = Array.isArray(accounts) ? [...accounts] : [];
+  const list = mergeDemoAccountsWithinSchoolLimit(Array.isArray(accounts) ? accounts : []);
   const emailIndexMap = new Map();
   list.forEach((acc, idx) => {
     if (acc && acc.email) emailIndexMap.set(acc.email.toLowerCase(), idx);
@@ -104,9 +277,7 @@ export const saveAccounts = accounts => {
 
   DEFAULT_DEMO_ACCOUNTS.forEach(demo => {
     const existingIdx = emailIndexMap.get(demo.email.toLowerCase());
-    if (existingIdx === undefined) {
-      list.push(demo);
-    } else if (!list[existingIdx].password) {
+    if (existingIdx !== undefined && !list[existingIdx].password) {
       list[existingIdx] = { ...demo, ...list[existingIdx], password: demo.password };
     }
   });
@@ -121,22 +292,22 @@ export const saveAccounts = accounts => {
 
 export const setAccountsCache = accounts => {
   if (Array.isArray(accounts) && accounts.length) {
-    const list = [...accounts];
+    const cloudEmails = new Set(accounts.map(account => account?.email?.toLowerCase()).filter(Boolean));
+    const localImports = getLocallyApprovedExcelImports().filter(account => !cloudEmails.has(account.email?.toLowerCase()));
+    const list = mergeDemoAccountsWithinSchoolLimit([...accounts, ...localImports]);
     const emailIndexMap = new Map();
     list.forEach((acc, idx) => {
       if (acc && acc.email) emailIndexMap.set(acc.email.toLowerCase(), idx);
     });
     DEFAULT_DEMO_ACCOUNTS.forEach(demo => {
       const existingIdx = emailIndexMap.get(demo.email.toLowerCase());
-      if (existingIdx === undefined) {
-        list.push(demo);
-      } else if (!list[existingIdx].password) {
+      if (existingIdx !== undefined && !list[existingIdx].password) {
         list[existingIdx] = { ...demo, ...list[existingIdx], password: demo.password };
       }
     });
     accountsCache = list;
   } else {
-    accountsCache = [...DEFAULT_DEMO_ACCOUNTS];
+    accountsCache = mergeDemoAccountsWithinSchoolLimit(getLocallyApprovedExcelImports());
   }
 };
 
@@ -272,7 +443,7 @@ export const getAnnouncements = () => {
       return DEFAULT_ANNOUNCEMENTS;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length ? parsed : DEFAULT_ANNOUNCEMENTS;
+    return Array.isArray(parsed) ? parsed : DEFAULT_ANNOUNCEMENTS;
   } catch {
     return DEFAULT_ANNOUNCEMENTS;
   }
@@ -345,57 +516,38 @@ export const getHelpRequests = () => {
   }
 };
 
+export const getHelpRequestSource = request => {
+  const source = String(request?.source || '').trim().toLowerCase();
+  if (source) return source;
+
+  const subject = String(request?.subject || '').trim().toLowerCase();
+  if (subject.startsWith('academic advancement request:')) return 'academic-update';
+  if (subject.startsWith('urgent: account password recovery')) return 'account-recovery';
+  return 'help-center';
+};
+
+export const getPendingHelpCenterRequests = () =>
+  getHelpRequests().filter(request =>
+    getHelpRequestSource(request) === 'help-center' &&
+    request.status === 'Pending' &&
+    !request.archivedAt
+  );
+
 export const saveHelpRequests = requests => {
   localStorage.setItem('scholarHubHelpRequests', JSON.stringify(requests));
 };
-
-const DEFAULT_NOTIFICATIONS = [
-  {
-    id: 'notif-1',
-    type: 'deadline',
-    title: 'Renewal Period A.Y. 2026-2027 Ongoing',
-    message: 'Official scholarship renewal is now ongoing. Please check your school schedule and prepare your renewal documents.',
-    targetSchool: null,
-    targetEmail: null,
-    readBy: [],
-    priority: 'normal',
-    createdAt: '2026-09-08T08:00:00.000Z'
-  },
-  {
-    id: 'notif-2',
-    type: 'schedule',
-    title: 'Cor Jesu College Renewal Schedule Released',
-    message: 'Renewal appointments for Cor Jesu College have been posted. Please review the confirmed date and requirements.',
-    targetSchool: 'Cor Jesu College',
-    targetEmail: null,
-    readBy: [],
-    priority: 'high',
-    createdAt: '2026-09-10T10:00:00.000Z'
-  },
-  {
-    id: 'notif-3',
-    type: 'announcement',
-    title: 'ScholarHub Portal Updates',
-    message: 'Students can now monitor renewal eligibility, submission deadlines, and appointment schedules directly in real time.',
-    targetSchool: null,
-    targetEmail: null,
-    readBy: [],
-    priority: 'normal',
-    createdAt: '2026-09-11T07:30:00.000Z'
-  }
-];
 
 export const getNotifications = () => {
   try {
     const raw = localStorage.getItem('scholarHubNotifications');
     if (!raw) {
-      localStorage.setItem('scholarHubNotifications', JSON.stringify(DEFAULT_NOTIFICATIONS));
-      return DEFAULT_NOTIFICATIONS;
+      localStorage.setItem('scholarHubNotifications', JSON.stringify([]));
+      return [];
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length ? parsed : DEFAULT_NOTIFICATIONS;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return DEFAULT_NOTIFICATIONS;
+    return [];
   }
 };
 
@@ -405,10 +557,11 @@ export const saveNotifications = notifications => {
 
 export const getUserNotifications = user => {
   const all = getNotifications();
-  if (!user || user.role === 'admin') return all;
+  if (!user) return all;
   return all.filter(item => {
-    const matchesSchool = !item.targetSchool || item.targetSchool === user.school;
-    const matchesEmail = !item.targetEmail || item.targetEmail === user.email;
+    if (item.targetRole && item.targetRole !== user.role) return false;
+    const matchesSchool = user.role === 'admin' || !item.targetSchool || item.targetSchool === user.school;
+    const matchesEmail = !item.targetEmail || item.targetEmail.toLowerCase() === user.email?.toLowerCase();
     return matchesSchool && matchesEmail;
   });
 };
@@ -419,7 +572,10 @@ export const addNotification = ({
   message,
   targetSchool = null,
   targetEmail = null,
-  priority = 'normal'
+  targetUser = null,
+  targetRole = null,
+  priority = 'normal',
+  persistCloud = true
 }) => {
   const all = getNotifications();
   const newNotif = {
@@ -428,14 +584,132 @@ export const addNotification = ({
     title,
     message,
     targetSchool,
-    targetEmail,
+    targetEmail: targetEmail || targetUser,
+    targetRole,
     readBy: [],
     priority,
     createdAt: new Date().toISOString()
   };
   const updated = [newNotif, ...all];
   saveNotifications(updated);
+  if (persistCloud) void persistNotificationToCloud(newNotif);
   return newNotif;
+};
+
+const mapCloudNotification = (row, account) => ({
+  id: String(row.id),
+  cloudBacked: true,
+  type: row.type,
+  title: row.title,
+  message: row.message,
+  targetSchool: row.target_school || null,
+  targetEmail: account.email || null,
+  targetRole: account.role || 'user',
+  readBy: row.read_at && account.email ? [account.email] : [],
+  priority: row.priority || 'normal',
+  createdAt: row.created_at
+});
+
+const persistNotificationToCloud = async notification => {
+  if (!supabase) return;
+  let account;
+  try {
+    account = JSON.parse(localStorage.getItem('scholarHubCurrentUser') || 'null');
+  } catch {
+    return;
+  }
+  if (!account?.id) return;
+
+  const { data: authResult, error: authError } = await supabase.auth.getUser();
+  if (authError || !authResult?.user?.id || String(authResult.user.id) !== String(account.id)) return;
+
+  let query = supabase.from('profiles').select('id,email,school,role');
+  const recipientEmail = notification.targetEmail || null;
+  if (recipientEmail) query = query.eq('email', recipientEmail);
+  else if (notification.targetRole) query = query.eq('role', notification.targetRole);
+  else if (notification.targetSchool) query = query.eq('school', notification.targetSchool);
+  else query = query.eq('id', account.id);
+
+  const { data: recipients, error: recipientError } = await query;
+  if (recipientError || !recipients?.length) return;
+
+  const makeUuid = () => {
+    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  };
+  const rows = recipients.map(profile => ({
+    id: makeUuid(),
+    recipient_id: profile.id,
+    type: notification.type,
+    title: notification.title,
+    message: notification.message,
+    target_school: notification.targetSchool || null,
+    priority: notification.priority || 'normal'
+  }));
+  const { error } = await supabase.from('notifications').insert(rows);
+  if (error) {
+    console.warn('Could not persist notification:', error);
+    return;
+  }
+
+  const ownRow = rows.find(row => String(row.recipient_id) === String(account.id));
+  const cache = getNotifications().filter(item => String(item.id) !== String(notification.id));
+  if (ownRow) {
+    const ownProfile = recipients.find(profile => String(profile.id) === String(account.id));
+    const cloudNotification = mapCloudNotification({
+      ...ownRow,
+      created_at: notification.createdAt,
+      read_at: null
+    }, { ...account, email: ownProfile?.email || account.email });
+    const duplicateIndex = cache.findIndex(item => String(item.id) === String(ownRow.id));
+    if (duplicateIndex >= 0) cache[duplicateIndex] = cloudNotification;
+    else cache.unshift(cloudNotification);
+  }
+  saveNotifications(cache);
+};
+
+export const createPersistentStudentNotification = async ({
+  type,
+  title,
+  message,
+  targetSchool = null,
+  priority = 'normal'
+}) => {
+  if (!supabase) return { error: new Error('Supabase is not configured.'), recipientCount: 0 };
+  const { data: profiles, error: profilesError } = await supabase
+    .from('profiles')
+    .select('id, school')
+    .eq('role', 'user');
+  if (profilesError) return { error: profilesError, recipientCount: 0 };
+
+  const normalizedSchool = String(targetSchool || '').trim().toLowerCase();
+  const recipients = (profiles || []).filter(profile =>
+    !normalizedSchool || String(profile.school || '').trim().toLowerCase() === normalizedSchool
+  );
+  if (!recipients.length) return { error: null, recipientCount: 0 };
+
+  const { error } = await supabase.from('notifications').insert(recipients.map(profile => ({
+    recipient_id: profile.id,
+    type,
+    title,
+    message,
+    target_school: targetSchool || null,
+    priority
+  })));
+  return { error, recipientCount: recipients.length };
+};
+
+const updateCloudNotification = (notification, user, changes) => {
+  if (!notification?.cloudBacked || !user?.id || !supabase) return;
+  supabase.from('notifications')
+    .update(changes)
+    .eq('id', notification.id)
+    .eq('recipient_id', user.id)
+    .then(({ error }) => { if (error) console.warn('Could not sync notification state:', error); });
 };
 
 export const markNotificationsAsRead = user => {
@@ -449,11 +723,17 @@ export const markNotificationsAsRead = user => {
     return item;
   });
   saveNotifications(updated);
+  if (user.id && supabase) {
+    supabase.from('notifications').update({ read_at: new Date().toISOString() })
+      .eq('recipient_id', user.id).is('read_at', null)
+      .then(({ error }) => { if (error) console.warn('Could not sync notification read state:', error); });
+  }
 };
 
 export const markNotificationAsRead = (notifId, user) => {
   if (!user?.email || !notifId) return;
   const all = getNotifications();
+  const selected = all.find(item => String(item.id) === String(notifId));
   const updated = all.map(item => {
     if (String(item.id) === String(notifId)) {
       const readBy = Array.isArray(item.readBy) ? item.readBy : [];
@@ -464,11 +744,14 @@ export const markNotificationAsRead = (notifId, user) => {
     return item;
   });
   saveNotifications(updated);
+  updateCloudNotification(selected, user, { read_at: new Date().toISOString() });
 };
 
 export const toggleNotificationRead = (notifId, user) => {
   if (!user?.email || !notifId) return;
   const all = getNotifications();
+  const selected = all.find(item => String(item.id) === String(notifId));
+  const wasRead = Array.isArray(selected?.readBy) && selected.readBy.includes(user.email);
   const updated = all.map(item => {
     if (String(item.id) === String(notifId)) {
       const readBy = Array.isArray(item.readBy) ? item.readBy : [];
@@ -481,20 +764,31 @@ export const toggleNotificationRead = (notifId, user) => {
     return item;
   });
   saveNotifications(updated);
+  updateCloudNotification(selected, user, { read_at: wasRead ? null : new Date().toISOString() });
 };
 
-export const deleteNotification = notifId => {
+export const deleteNotification = (notifId, user = null) => {
   if (!notifId) return;
   const all = getNotifications();
+  const selected = all.find(item => String(item.id) === String(notifId));
   const updated = all.filter(item => String(item.id) !== String(notifId));
   saveNotifications(updated);
+  if (selected?.cloudBacked && user?.id && supabase) {
+    supabase.from('notifications').delete().eq('id', selected.id).eq('recipient_id', user.id)
+      .then(({ error }) => { if (error) console.warn('Could not delete cloud notification:', error); });
+  }
 };
 
 export const clearReadNotifications = user => {
   if (!user?.email) return;
   const all = getNotifications();
+  const cloudReadIds = all.filter(item => item.cloudBacked && Array.isArray(item.readBy) && item.readBy.includes(user.email)).map(item => item.id);
   const updated = all.filter(item => !Array.isArray(item.readBy) || !item.readBy.includes(user.email));
   saveNotifications(updated);
+  if (cloudReadIds.length && user.id && supabase) {
+    supabase.from('notifications').delete().in('id', cloudReadIds).eq('recipient_id', user.id)
+      .then(({ error }) => { if (error) console.warn('Could not clear cloud notifications:', error); });
+  }
 };
 
 export const getUnreadNotificationsCount = user => {
@@ -517,13 +811,16 @@ export const saveRenewalDocs = docs => {
 
 export const loadCloudWorkspace = async account => {
   if (!supabase || !account) return;
-  const [announcementsResult, reactionsResult, schedulesResult, helpResult, scholarshipsResult, applicationsResult] = await Promise.all([
+  const [announcementsResult, reactionsResult, schedulesResult, helpResult, scholarshipsResult, applicationsResult, notificationsResult] = await Promise.all([
     supabase.from('announcements').select('*').order('created_at', { ascending: true }),
     supabase.from('announcement_reactions').select('*'),
     supabase.from('renewal_schedules').select('*'),
     supabase.from('help_requests').select('*, profiles!help_requests_student_id_fkey(name,email)').order('created_at', { ascending: true }),
     supabase.from('scholarships').select('*').order('deadline', { ascending: true }),
-    supabase.from('applications').select('*').order('created_at', { ascending: false })
+    supabase.from('applications').select('*').order('created_at', { ascending: false }),
+    account.id
+      ? supabase.from('notifications').select('*').eq('recipient_id', account.id).order('created_at', { ascending: false })
+      : Promise.resolve({ data: null, error: null })
   ]);
 
   if (!announcementsResult.error && !reactionsResult.error) {
@@ -532,6 +829,9 @@ export const loadCloudWorkspace = async account => {
       return {
         id: String(post.id),
         message: post.message,
+        category: post.category || 'General Advisory',
+        targetSchool: post.target_school || null,
+        pinned: Boolean(post.pinned),
         createdAt: post.created_at,
         reactions: {
           like: reactions.filter(item => item.reaction === 'like').map(item => item.user_id),
@@ -551,6 +851,14 @@ export const loadCloudWorkspace = async account => {
     });
     saveRenewalDeadlines(deadlines);
     saveRenewalSchedules(schedules);
+  }
+
+  if (!notificationsResult.error && notificationsResult.data) {
+    const cloudNotifications = notificationsResult.data.map(item => mapCloudNotification(item, account));
+    const localOnlyNotifications = getNotifications().filter(item =>
+      !item.cloudBacked && !['deadline', 'schedule', 'announcement'].includes(item.type)
+    );
+    saveNotifications([...cloudNotifications, ...localOnlyNotifications]);
   }
 
   if (!helpResult.error) {
@@ -586,6 +894,7 @@ export const loadCloudWorkspace = async account => {
         category: item.category || 'General Concern',
         subject: item.subject,
         message: item.message,
+        source: getHelpRequestSource(item),
         status: item.status,
         createdAt: item.created_at,
         adminReply: item.admin_reply,
@@ -643,6 +952,7 @@ export const loadCloudWorkspace = async account => {
           school: p.school,
           yearLevel: p.year_level,
           year: p.year_level,
+          graduatedAt: p.graduated_at || '',
           course: p.course,
           scholarType: p.scholar_type,
           role: p.role || 'user',
@@ -654,10 +964,25 @@ export const loadCloudWorkspace = async account => {
           registeredAt: p.created_at
         }));
         setAccountsCache(cloudAccounts);
-        saveAccounts(cloudAccounts);
+        saveAccounts(getAccounts());
       }
     } catch (err) {
       console.warn('Could not load cloud profiles:', err);
+    }
+
+    try {
+      const { data: termRows, error: termError } = await supabase
+        .from('scholar_term_records')
+        .select('*, profiles(email,name)');
+      if (!termError && termRows) {
+        const { mergeCloudAcademicTermRecords, syncAcademicTermsToCloud } = await import('./academicTerms.js');
+        mergeCloudAcademicTermRecords(termRows);
+        syncAcademicTermsToCloud();
+      } else if (termError) {
+        console.warn('Could not load semester roster history. Apply the academic term migration in Supabase.', termError.message);
+      }
+    } catch (err) {
+      console.warn('Could not load semester roster history. Apply the academic term migration in Supabase.', err);
     }
   }
 };

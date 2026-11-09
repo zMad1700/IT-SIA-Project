@@ -74,10 +74,8 @@ export const uploadRenewalDocument = async ({
     if (uploadError) {
       console.warn('Supabase storage upload error, falling back to local storage:', uploadError.message);
     } else {
-      const { data: urlData } = supabase.storage
-        .from('renewal-documents')
-        .getPublicUrl(storagePath);
-      fileUrl = urlData?.publicUrl || storagePath;
+      // Keep the private bucket path; admins receive a short-lived signed URL when inspecting it.
+      fileUrl = storagePath;
 
       const { data: insertData, error: insertError } = await supabase
         .from('renewal_documents')
@@ -216,7 +214,8 @@ export const getAllRenewalSubmissions = ({
 } = {}) => {
   const allDocs = getRenewalDocs();
   const accounts = getAccounts();
-  const accountMap = new Map(accounts.map(a => [a.email.toLowerCase(), a]));
+  const accountMapById = new Map(accounts.filter(account => account.id).map(account => [String(account.id), account]));
+  const accountMapByEmail = new Map(accounts.filter(account => account.email).map(account => [account.email.toLowerCase(), account]));
 
   return allDocs
     .filter(doc => {
@@ -226,15 +225,47 @@ export const getAllRenewalSubmissions = ({
       return matchYear && matchSem && matchStatus;
     })
     .map(doc => {
-      const student = accountMap.get((doc.studentEmail || '').toLowerCase()) || {};
+      const profile = doc.profiles || doc.profile || {};
+      const student = accountMapById.get(String(doc.student_id)) || accountMapByEmail.get(String(doc.studentEmail || profile.email || '').toLowerCase()) || {};
       return {
         ...doc,
-        studentName: doc.studentName || student.name || 'Scholar',
-        school: student.school || 'Not specified',
-        course: student.course || 'Not specified',
-        yearLevel: student.yearLevel || student.year || '1st Year'
+        studentEmail: doc.studentEmail || student.email || profile.email || '',
+        studentName: doc.studentName || student.name || profile.name || 'Scholar',
+        school: student.school || profile.school || 'Not specified',
+        course: student.course || profile.course || 'Not specified',
+        yearLevel: student.yearLevel || student.year || profile.year_level || 'Not specified'
       };
     });
+};
+
+export const getRenewalDocumentAccessUrl = async doc => {
+  if (!doc?.file_url) throw new Error('This submission has no attached file.');
+  if (/^(data:|blob:)/i.test(doc.file_url)) return doc.file_url;
+
+  let storagePath = doc.file_url;
+  try {
+    const url = new URL(doc.file_url);
+    const marker = '/storage/v1/object/';
+    const markerIndex = url.pathname.indexOf(marker);
+    if (markerIndex >= 0) {
+      const objectPath = url.pathname.slice(markerIndex + marker.length);
+      const bucketPrefix = 'renewal-documents/';
+      const bucketIndex = objectPath.indexOf(bucketPrefix);
+      if (bucketIndex >= 0) storagePath = decodeURIComponent(objectPath.slice(bucketIndex + bucketPrefix.length));
+    }
+  } catch {
+    // Local demo records may store a relative path instead of a URL.
+  }
+
+  if (!supabase || !cloudReady()) {
+    if (/^https?:\/\//i.test(doc.file_url)) return doc.file_url;
+    throw new Error('Sign in to the connected Supabase account to open this private file.');
+  }
+
+  const { data, error } = await supabase.storage.from('renewal-documents').createSignedUrl(storagePath, 3600);
+  if (error) throw error;
+  if (!data?.signedUrl) throw new Error('Could not create a secure link for this file.');
+  return data.signedUrl;
 };
 
 /**
@@ -275,7 +306,7 @@ export const reviewRenewalDocument = async ({
       })
       .eq('id', docId);
 
-    if (error) console.warn('Supabase review document error:', error.message);
+    if (error) throw new Error(`Could not save review status: ${error.message}`);
   }
 
   // 2. Update Local Document Cache
@@ -289,20 +320,27 @@ export const reviewRenewalDocument = async ({
   saveRenewalDocs(allDocs);
 
   // 3. Re-evaluate student's overall requirements status
-  const studentEmail = targetDoc.studentEmail;
   const accounts = getAccounts();
-  const studentIndex = accounts.findIndex(a => a.email.toLowerCase() === studentEmail.toLowerCase());
+  const studentIndex = accounts.findIndex(account =>
+    (targetDoc.student_id && String(account.id) === String(targetDoc.student_id)) ||
+    (account.email && account.email.toLowerCase() === String(targetDoc.studentEmail || targetDoc.profiles?.email || '').toLowerCase())
+  );
+  const studentEmail = targetDoc.studentEmail || accounts[studentIndex]?.email || targetDoc.profiles?.email || '';
 
   if (studentIndex !== -1) {
     const student = accounts[studentIndex];
     const userAllDocs = allDocs.filter(d =>
-      d.studentEmail.toLowerCase() === studentEmail.toLowerCase() &&
+      (d.student_id && String(d.student_id) === String(targetDoc.student_id)) ||
+      (d.studentEmail && d.studentEmail.toLowerCase() === studentEmail.toLowerCase())
+    ).filter(d =>
       d.academic_year === targetDoc.academic_year &&
       d.semester === targetDoc.semester
     );
 
-    const approvedCount = userAllDocs.filter(d => d.status === 'Approved').length;
-    const newRequirementsStatus = approvedCount >= 4 ? 'Complete' : 'Lacking';
+    const approvedRequired = ['COG', 'COR', 'Student ID'].every(type =>
+      userAllDocs.some(doc => doc.document_type === type && doc.status === 'Approved')
+    );
+    const newRequirementsStatus = approvedRequired ? 'Complete' : 'Lacking';
 
     accounts[studentIndex] = {
       ...student,
@@ -320,7 +358,7 @@ export const reviewRenewalDocument = async ({
   }
 
   // 4. Dispatch In-App Notification to Student
-  addNotification({
+  if (studentEmail) addNotification({
     type: status === 'Approved' ? 'verified' : 'warning',
     title: `Document ${status}: ${targetDoc.document_type}`,
     message: reviewerNotes

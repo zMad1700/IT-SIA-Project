@@ -5,12 +5,16 @@ import { supabase, cloudReady } from './supabase.js';
 import {
   getAccounts,
   saveAccounts,
+  getNotifications,
+  saveNotifications,
   getRenewalDocs,
   saveRenewalDocs,
   getHelpRequests,
   saveHelpRequests,
   getAnnouncements,
   saveAnnouncements,
+  getRenewalDeadlines,
+  saveRenewalDeadlines,
   getRenewalSchedules,
   saveRenewalSchedules,
   addNotification
@@ -77,6 +81,17 @@ export const initRealtimeSync = (currentUser, onUpdate = null) => {
         )
         .on(
           'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'profiles' },
+          payload => {
+            handleIncomingRealtimeEvent({
+              type: 'ACCOUNT_CREATED',
+              data: payload.new,
+              eventType: payload.eventType
+            }, currentUser);
+          }
+        )
+        .on(
+          'postgres_changes',
           { event: 'INSERT', schema: 'public', table: 'announcements' },
           payload => {
             handleIncomingRealtimeEvent({
@@ -93,6 +108,17 @@ export const initRealtimeSync = (currentUser, onUpdate = null) => {
             handleIncomingRealtimeEvent({
               type: 'SCHEDULE_UPDATED',
               data: payload.new,
+              eventType: payload.eventType
+            }, currentUser);
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${currentUser.id}` },
+          payload => {
+            handleIncomingRealtimeEvent({
+              type: 'USER_NOTIFICATION_SYNC',
+              data: payload.new || payload.old,
               eventType: payload.eventType
             }, currentUser);
           }
@@ -122,13 +148,47 @@ const handleIncomingRealtimeEvent = (event, currentUser) => {
   const { type, data } = event;
 
   switch (type) {
+    case 'ACCOUNT_CREATED': {
+      if (!data) break;
+      const account = data.first_name !== undefined || data.added_by_admin !== undefined
+        ? {
+            id: data.id,
+            email: data.email,
+            name: data.name,
+            firstName: data.first_name,
+            middleName: data.middle_name,
+            lastName: data.last_name,
+            phone: data.phone,
+            sex: data.sex,
+            birthDate: data.birth_date,
+            purok: data.purok,
+            barangay: data.barangay,
+            municipality: data.municipality,
+            school: data.school,
+            yearLevel: data.year_level,
+            year: data.year_level,
+            course: data.course,
+            scholarType: data.scholar_type,
+            role: data.role || 'user',
+            requirementsStatus: data.requirements_status,
+            scholarStatus: data.scholar_status,
+            addedByAdmin: data.added_by_admin,
+            registeredAt: data.created_at
+          }
+        : { ...data, role: data.role || 'user', addedByAdmin: Boolean(data.addedByAdmin) };
+      if (account.email) {
+        const accounts = getAccounts();
+        const existing = accounts.findIndex(item => item.email?.toLowerCase() === account.email.toLowerCase());
+        if (existing < 0) accounts.unshift(account);
+        else accounts[existing] = { ...accounts[existing], ...account };
+        saveAccounts(accounts);
+      }
+      break;
+    }
+
     case 'DOCUMENT_STATUS_CHANGED':
     case 'RENEWAL_DOCUMENT_UPDATED': {
       if (!data) break;
-      const isStudentTarget = currentUser &&
-        ((data.student_id && String(data.student_id) === String(currentUser.id)) ||
-         (data.studentEmail && data.studentEmail.toLowerCase() === currentUser.email?.toLowerCase()));
-
       // Update local storage cache
       const docs = getRenewalDocs();
       const existingIdx = docs.findIndex(d => String(d.id) === String(data.id));
@@ -139,31 +199,15 @@ const handleIncomingRealtimeEvent = (event, currentUser) => {
       }
       saveRenewalDocs(docs);
 
-      // If current user is the student whose doc was reviewed
-      if (isStudentTarget && (data.status === 'Approved' || data.status === 'Rejected')) {
-        addNotification({
-          type: data.status === 'Approved' ? 'verified' : 'warning',
-          title: `Document ${data.status}: ${data.document_type}`,
-          message: data.reviewer_notes
-            ? `Reviewer Remarks: "${data.reviewer_notes}"`
-            : `Your ${data.document_type} has been marked as ${data.status}.`,
-          targetEmail: currentUser.email,
-          priority: data.status === 'Approved' ? 'normal' : 'high'
-        });
-
-        // Trigger audio chime if supported
-        playNotificationChime();
-      }
       break;
     }
 
+    case 'HELP_REQUEST_CREATED':
     case 'HELP_REQUEST_UPDATED':
     case 'HELP_REQUEST_REPLIED': {
       if (!data) break;
-      const isStudentTarget = currentUser &&
-        ((data.student_id && String(data.student_id) === String(currentUser.id)) ||
-         (data.userEmail && data.userEmail.toLowerCase() === currentUser.email?.toLowerCase()));
-
+      const isNewHelpCenterRequest = (type === 'HELP_REQUEST_CREATED' || event.eventType === 'INSERT') &&
+        (data.source || 'help-center') === 'help-center';
       // Update local requests cache
       const requests = getHelpRequests();
       const existingIdx = requests.findIndex(r => String(r.id) === String(data.id));
@@ -174,11 +218,12 @@ const handleIncomingRealtimeEvent = (event, currentUser) => {
       }
       saveHelpRequests(requests);
 
-      if (isStudentTarget && data.admin_reply) {
+      if (isNewHelpCenterRequest && currentUser?.role === 'admin') {
         addNotification({
           type: 'help',
-          title: `Support Reply: ${data.subject || 'Inquiry'}`,
-          message: `Administrator: "${data.admin_reply}"`,
+          title: 'New Help Center Request',
+          message: `${data.userName || data.profiles?.name || 'A student'} submitted: ${data.subject || 'New inquiry'}`,
+          targetRole: 'admin',
           targetEmail: currentUser.email,
           priority: 'high'
         });
@@ -190,44 +235,65 @@ const handleIncomingRealtimeEvent = (event, currentUser) => {
     case 'ANNOUNCEMENT_PUBLISHED': {
       if (!data) break;
       const posts = getAnnouncements();
-      if (!posts.some(p => String(p.id) === String(data.id))) {
-        posts.unshift({
+      const nextPost = {
           id: String(data.id),
           message: data.message,
-          createdAt: data.created_at || new Date().toISOString(),
+          category: data.category || 'General Advisory',
+          targetSchool: data.target_school ?? data.targetSchool ?? null,
+          pinned: Boolean(data.pinned),
+          createdAt: data.created_at || data.createdAt || new Date().toISOString(),
           reactions: { like: [], heart: [] }
-        });
-        saveAnnouncements(posts);
-      }
-
-      addNotification({
-        type: 'announcement',
-        title: 'New Campus Announcement',
-        message: data.message ? data.message.slice(0, 120) + (data.message.length > 120 ? '...' : '') : 'A new announcement was posted.',
-        priority: 'normal'
-      });
-      playNotificationChime();
+        };
+      const postIndex = posts.findIndex(post => String(post.id) === String(data.id));
+      if (postIndex < 0) posts.unshift(nextPost);
+      else posts[postIndex] = { ...posts[postIndex], ...nextPost };
+      saveAnnouncements(posts);
+      if (data.localOnly) playNotificationChime();
       break;
     }
 
     case 'SCHEDULE_UPDATED': {
       if (!data || !data.school_name) break;
+      const deadlines = getRenewalDeadlines();
       const schedules = getRenewalSchedules();
-      if (data.schedule_at) {
-        schedules[data.school_name] = data.schedule_at;
+      if (Object.hasOwn(data, 'deadline_at')) {
+        if (data.deadline_at) deadlines[data.school_name] = data.deadline_at;
+        else delete deadlines[data.school_name];
+        saveRenewalDeadlines(deadlines);
+      }
+      if (Object.hasOwn(data, 'schedule_at')) {
+        if (data.schedule_at) schedules[data.school_name] = data.schedule_at;
+        else delete schedules[data.school_name];
         saveRenewalSchedules(schedules);
       }
+      break;
+    }
 
-      if (currentUser?.school === data.school_name) {
-        addNotification({
-          type: 'schedule',
-          title: `Renewal Schedule: ${data.school_name}`,
-          message: `Renewal appointment schedule has been confirmed for your campus.`,
-          targetSchool: data.school_name,
-          priority: 'high'
-        });
-        playNotificationChime();
+    case 'USER_NOTIFICATION_SYNC': {
+      if (!data?.id || !currentUser?.email) break;
+      const notifications = getNotifications();
+      if (event.eventType === 'DELETE') {
+        saveNotifications(notifications.filter(item => String(item.id) !== String(data.id)));
+        break;
       }
+      const notification = {
+        id: String(data.id),
+        cloudBacked: true,
+        type: data.type,
+        title: data.title,
+        message: data.message,
+        targetSchool: data.target_school || null,
+        targetEmail: currentUser.email,
+        targetRole: 'user',
+        readBy: data.read_at ? [currentUser.email] : [],
+        priority: data.priority || 'normal',
+        createdAt: data.created_at
+      };
+      const existingIndex = notifications.findIndex(item => String(item.id) === String(data.id));
+      if (existingIndex >= 0) notifications[existingIndex] = notification;
+      else notifications.unshift(notification);
+      saveNotifications(notifications);
+      if (event.eventType === 'INSERT') playNotificationChime();
       break;
     }
 

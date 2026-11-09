@@ -73,7 +73,7 @@ export const profilePage = () => {
 
             <div class="academic-credential-cell">
               <small class="credential-label">${icon('shield-check', 13)} Roster Status</small>
-              <span class="status-pill ${scholarStatus === 'Active' ? 'status-pill-done' : 'status-pill-pending'}">
+              <span class="status-pill ${scholarStatus === 'Active' ? 'status-pill-done' : scholarStatus === 'Old scholar' ? 'status-pill-info' : 'status-pill-pending'}">
                 ${escapeHtml(scholarStatus)}
               </span>
             </div>

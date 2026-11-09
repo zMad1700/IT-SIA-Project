@@ -24,6 +24,7 @@ export const submitHelpTicket = async ({ subject, message, user }) => {
       .from('help_requests')
       .insert({
         student_id: user.id,
+        source: 'help-center',
         subject: subject.trim(),
         message: message.trim(),
         status: 'Pending'
@@ -45,6 +46,7 @@ export const submitHelpTicket = async ({ subject, message, user }) => {
     studentId: user.id || `local-${user.email}`,
     userEmail: user.email,
     userName: user.name || user.email,
+    source: 'help-center',
     subject: subject.trim(),
     message: message.trim(),
     status: 'Pending',

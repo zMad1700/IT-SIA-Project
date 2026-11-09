@@ -15,18 +15,16 @@ export const studentRenewalMarkup = user => {
 
   if (!formattedSchedule) {
     return `<article class="modern-card student-deadline-card awaiting">
-      <div class="card-header">
-        <div class="deadline-icon-pill neutral">
-          ${icon('calendar-clock', 18)}
+      <div class="deadline-card-content">
+        <div class="deadline-icon-pill neutral">${icon('calendar-clock', 18)}</div>
+        <div class="deadline-card-body">
+          <span class="card-category-tag">Renewal Deadline</span>
+          <h3 class="card-highlight-title">${escapeHtml(user?.school || 'Partner School')}</h3>
+          <p class="deadline-time-text text-muted-note">${icon('info', 14)} <span>Deadline will be announced by scholarship coordinator.</span></p>
         </div>
-        <span class="status-pill status-pill-pending">Awaiting Schedule</span>
       </div>
-      <div class="deadline-card-body">
-        <span class="card-category-tag">Renewal Deadline</span>
-        <h3 class="card-highlight-title">${escapeHtml(user?.school || 'Partner School')}</h3>
-        <p class="deadline-time-text text-muted-note">
-          ${icon('info', 14)} <span>Deadline will be announced by scholarship coordinator.</span>
-        </p>
+      <div class="deadline-status-pill-wrap">
+        <span class="status-pill status-pill-pending">Awaiting Schedule</span>
       </div>
     </article>`;
   }
@@ -42,16 +40,16 @@ export const studentRenewalMarkup = user => {
         : `${remainingDays} day${remainingDays === 1 ? '' : 's'} remaining`;
 
   return `<article class="modern-card student-deadline-card ${remainingMs < 0 ? 'expired' : ''}">
-    <div class="card-header">
-      <div class="deadline-icon-pill ${remainingMs < 0 ? 'danger' : ''}">
-        ${icon('clock-3', 18)}
+    <div class="deadline-card-content">
+      <div class="deadline-icon-pill ${remainingMs < 0 ? 'danger' : ''}">${icon('clock-3', 18)}</div>
+      <div class="deadline-card-body">
+        <span class="card-category-tag">Renewal Deadline</span>
+        <h3 class="card-highlight-title">${escapeHtml(user?.school || 'Partner School')}</h3>
+        <p class="deadline-time-text">${icon('calendar-days', 14)} <strong>${formattedSchedule}</strong></p>
       </div>
-      <span class="status-pill ${remainingMs < 0 ? 'status-pill-danger' : 'status-pill-warning'}">${countdown}</span>
     </div>
-    <div class="deadline-card-body">
-      <span class="card-category-tag">Renewal Deadline</span>
-      <h3 class="card-highlight-title">${escapeHtml(user?.school || 'Partner School')}</h3>
-      <p class="deadline-time-text">${icon('calendar-days', 14)} <strong>${formattedSchedule}</strong></p>
+    <div class="deadline-status-pill-wrap">
+      <span class="status-pill ${remainingMs < 0 ? 'status-pill-danger' : 'status-pill-warning'}">${countdown}</span>
     </div>
   </article>`;
 };
@@ -93,7 +91,9 @@ export const studentRenewalScheduleMarkup = user => {
 
 export const studentStatusHeroMarkup = user => {
   const isLacking = user?.requirementsStatus === 'Lacking';
-  const isActive = user?.scholarStatus !== 'Non-active';
+  const scholarStatus = user?.scholarStatus || 'Active';
+  const isActive = scholarStatus === 'Active';
+  const isOldScholar = scholarStatus === 'Old scholar';
   const scholarType = user?.scholarType || 'Old scholar';
   const programName = 'Academic Excellence Scholarship Grant';
 
@@ -118,9 +118,9 @@ export const studentStatusHeroMarkup = user => {
         </p>
       </div>
       <div class="status-pills-cluster">
-        <span class="status-pill ${isActive ? 'status-pill-done' : 'status-pill-danger'}">
-          ${icon(isActive ? 'shield-check' : 'shield-alert', 14)}
-          <span>${isActive ? 'Active Scholar' : 'Non-active'}</span>
+        <span class="status-pill ${isActive ? 'status-pill-done' : isOldScholar ? 'status-pill-info' : 'status-pill-danger'}">
+          ${icon(isActive ? 'shield-check' : isOldScholar ? 'graduation-cap' : 'shield-alert', 14)}
+          <span>${isActive ? 'Active Scholar' : escapeHtml(scholarStatus)}</span>
         </span>
         <span class="status-pill ${isLacking ? (allMandatoryUploaded ? 'status-pill-warning' : 'status-pill-danger') : 'status-pill-done'}">
           ${icon(isLacking ? (allMandatoryUploaded ? 'clock-3' : 'alert-triangle') : 'check-circle-2', 14)}
@@ -176,36 +176,38 @@ export const requirementsChecklistMarkup = user => {
       title: 'Certificate of Grades (COG)',
       id: 'cog',
       detail: 'Official transcript or grade slip from the preceding semester with no failing grades.',
-      status: uploaded.cog || cloudDocMap.cog ? 'Submitted' : (isLacking ? 'Lacking' : 'Pending'),
+      status: cloudDocMap.cog?.status || uploaded.cog?.status || (uploaded.cog || cloudDocMap.cog ? 'Submitted' : (isLacking ? 'Lacking' : 'Pending')),
       required: true
     },
     {
       title: 'Certificate of Registration / Enrollment (COR)',
       id: 'cor',
       detail: 'Official registration form stamped by your university registrar.',
-      status: uploaded.cor || cloudDocMap.cor ? 'Submitted' : 'Pending',
+      status: cloudDocMap.cor?.status || uploaded.cor?.status || (uploaded.cor || cloudDocMap.cor ? 'Submitted' : 'Pending'),
       required: true
     },
     {
       title: 'Valid Student ID / Clearance',
       id: 'student-id',
       detail: 'Current academic year student identification card or department clearance.',
-      status: uploaded['student-id'] || cloudDocMap['student-id'] ? 'Submitted' : 'Pending',
+      status: cloudDocMap['student-id']?.status || uploaded['student-id']?.status || (uploaded['student-id'] || cloudDocMap['student-id'] ? 'Submitted' : 'Pending'),
       required: true
     },
     {
       title: 'Barangay Certificate of Residency',
       id: 'barangay-clearance',
       detail: 'Proof of residency or local government scholarship endorsement.',
-      status: uploaded['barangay-clearance'] || cloudDocMap['barangay-clearance'] ? 'Submitted' : 'Pending',
+      status: cloudDocMap['barangay-clearance']?.status || uploaded['barangay-clearance']?.status || (uploaded['barangay-clearance'] || cloudDocMap['barangay-clearance'] ? 'Submitted' : 'Pending'),
       required: false
     }
   ];
 
   const mandatoryItems = checklistItems.filter(i => i.required);
-  const mandatorySubmitted = mandatoryItems.filter(i => i.status === 'Submitted').length;
+  const mandatorySubmitted = mandatoryItems.filter(i => ['Submitted', 'Approved', 'Rejected'].includes(i.status)).length;
+  const mandatoryApproved = mandatoryItems.filter(i => i.status === 'Approved').length;
   const pendingMandatory = mandatoryItems.length - mandatorySubmitted;
   const allMandatoryDone = pendingMandatory === 0;
+  const allMandatoryApproved = mandatoryApproved === mandatoryItems.length;
 
   return `<section class="modern-card requirements-checklist-card">
     <div class="card-header">
@@ -214,8 +216,8 @@ export const requirementsChecklistMarkup = user => {
         <p class="card-subtitle">Official documentary requirements required by the scholarship office for verification.</p>
       </div>
       <div class="checklist-header-badge">
-        <span class="status-pill ${allMandatoryDone ? 'status-pill-done' : isLacking ? 'status-pill-warning' : 'status-pill-pending'}">
-          ${allMandatoryDone ? `${icon('check-check', 13)} All Mandatory Items Submitted` : `${icon('clock', 13)} ${pendingMandatory} Pending Requirement${pendingMandatory === 1 ? '' : 's'}`}
+        <span class="status-pill ${allMandatoryApproved ? 'status-pill-done' : allMandatoryDone ? 'status-pill-info' : isLacking ? 'status-pill-warning' : 'status-pill-pending'}">
+          ${allMandatoryApproved ? `${icon('check-check', 13)} All Mandatory Items Approved` : allMandatoryDone ? `${icon('clock', 13)} Submitted · Review in progress` : `${icon('clock', 13)} ${pendingMandatory} Pending Requirement${pendingMandatory === 1 ? '' : 's'}`}
         </span>
       </div>
     </div>
@@ -223,7 +225,8 @@ export const requirementsChecklistMarkup = user => {
     <div class="checklist-items-grid">
       ${checklistItems
         .map(item => {
-          const submitted = item.status === 'Submitted';
+          const submitted = ['Submitted', 'Approved', 'Rejected'].includes(item.status);
+          const itemStatusClass = item.status === 'Approved' ? 'status-pill-done' : item.status === 'Rejected' || item.status === 'Lacking' ? 'status-pill-danger' : item.status === 'Submitted' ? 'status-pill-info' : 'status-pill-pending';
           const fileInfo = uploaded[item.id] || (cloudDocMap[item.id] ? { name: cloudDocMap[item.id].file_name || `${item.title} (Cloud Synced)` } : null);
           return `<div class="checklist-item-card ${submitted ? 'checked' : ''}">
             <div class="checklist-check-box">
@@ -238,8 +241,8 @@ export const requirementsChecklistMarkup = user => {
               ${fileInfo ? `<div class="uploaded-doc-badge">${icon('file-text', 12)} <span class="doc-file-name">${escapeHtml(fileInfo.name || 'Document uploaded')}</span></div>` : ''}
             </div>
             <div class="checklist-status-col">
-              <span class="status-pill ${submitted ? 'status-pill-done' : item.status === 'Lacking' ? 'status-pill-danger' : 'status-pill-pending'}">
-                ${submitted ? 'Submitted' : item.status}
+              <span class="status-pill ${itemStatusClass}">
+                ${escapeHtml(item.status)}
               </span>
               <label class="secondary-pill-btn checklist-upload-btn">${icon('paperclip', 13)} ${fileInfo ? 'Replace file' : 'Upload file'}<input class="renewal-document-upload" type="file" accept=".pdf,image/*" data-document-id="${item.id}" data-document-key="${escapeHtml(documentKey)}" hidden></label>
             </div>
@@ -276,10 +279,6 @@ export const studentDashboard = () => {
             <button class="secondary-pill-btn" type="button" data-toggle-notifications>
               ${icon('bell', 15)}
               <span>Updates &amp; Notices</span>
-            </button>
-            <button class="primary-pill-btn" type="button" data-page="scholarships">
-              ${icon('award', 15)}
-              <span>Explore Programs</span>
             </button>
           </div>
         </section>

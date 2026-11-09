@@ -26,6 +26,8 @@ const getNotifIconInfo = type => {
       return { iconName: 'alert-triangle', colorClass: 'amber-icon' };
     case 'verified':
       return { iconName: 'check-circle-2', colorClass: 'emerald-icon' };
+    case 'help':
+      return { iconName: 'message-square', colorClass: 'purple-icon' };
     case 'announcement':
     default:
       return { iconName: 'megaphone', colorClass: 'purple-icon' };

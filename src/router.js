@@ -7,10 +7,9 @@ import { getCurrentUser, loadCloudSession } from './services/auth.js';
 import { authView } from './views/auth.js';
 import { studentDashboard } from './views/student/dashboard.js';
 import { profilePage } from './views/student/profile.js';
-import { scholarshipsPage } from './views/student/scholarships.js';
 import { helpCenterPage } from './views/student/helpCenter.js';
 import { adminDashboard } from './views/admin/dashboard.js';
-import { adminScholarshipsPage } from './views/admin/scholarships.js';
+import { adminAnnouncementsPage } from './views/admin/announcements.js';
 import { adminDetail } from './views/admin/scholars.js';
 import { registeredAccountsPage } from './views/admin/registered.js';
 import { adminHelpRequestsPage } from './views/admin/helpRequests.js';
@@ -63,9 +62,11 @@ export const renderRoute = async (route = 'overview') => {
   await loadCloudWorkspace(account);
 
   if (account.role === 'admin') {
-    if (route === 'scholarships') return adminScholarshipsPage();
+    if (route === 'announcements' || route === 'scholarships') return adminAnnouncementsPage();
     if (route === 'active-scholars') return adminDetail('scholarships');
+    if (route === 'active-scholar-total') return adminDetail('active');
     if (route === 'scholars') return adminDetail('scholars');
+    if (route === 'inactive-scholars') return adminDetail('inactive');
     if (route === 'total-scholars' || route === 'applicants') return adminDetail('applicants');
     if (route === 'help-requests' || route === 'pending-review') return adminHelpRequestsPage();
     if (route === 'applications') return adminApplicationsPage();
@@ -75,7 +76,10 @@ export const renderRoute = async (route = 'overview') => {
   }
 
   if (route === 'my-profile') return profilePage();
-  if (route === 'scholarships') return scholarshipsPage();
+  if (route === 'scholarships') {
+    navigate('overview', true);
+    return studentDashboard();
+  }
   if (route === 'help-center') return helpCenterPage();
   if (route === 'notifications') return notificationsPage();
   return studentDashboard();

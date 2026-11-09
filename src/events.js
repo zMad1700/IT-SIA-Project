@@ -2,20 +2,34 @@
 
 import { ADMIN, ADMIN_PASSWORD_HASH, scholarships } from './config/constants.js';
 import { icon, setTheme, withLoading } from './utils/dom.js';
-import { getTotalScholars, getScholarsByType, accountYearLevel } from './utils/analytics.js';
+import { getScholarsByType, getTotalScholars, getOldScholars, getActiveScholars, getInactiveScholars, accountYearLevel } from './utils/analytics.js';
 import { supabase, cloudReady } from './services/supabase.js';
+import {
+  getTermRoster,
+  saveTermAccount,
+  setSelectedAcademicTermKey,
+  getSelectedAcademicTerm,
+  isLatestAcademicTerm,
+  createNextAcademicTerm,
+  randomizeSelectedSecondSemester,
+  academicTermLabel
+} from './services/academicTerms.js';
 import {
   DEFAULT_DEMO_ACCOUNTS,
   getAccounts,
   saveAccounts,
   setAccountsCache,
+  getPendingExcelImports,
+  savePendingExcelImports,
   getRenewalDeadlines,
   saveRenewalDeadlines,
   getRenewalSchedules,
   saveRenewalSchedules,
+  getRenewalDocs,
   getAnnouncements,
   saveAnnouncements,
   getHelpRequests,
+  getPendingHelpCenterRequests,
   saveHelpRequests,
   getApplicationsCache,
   setApplicationsCache,
@@ -24,6 +38,7 @@ import {
   setScholarshipCatalog,
   loadCloudWorkspace,
   addNotification,
+  createPersistentStudentNotification,
   markNotificationsAsRead,
   markNotificationAsRead,
   toggleNotificationRead,
@@ -43,8 +58,9 @@ import {
 } from './services/auth.js';
 import { reactionIdentity, adminUpdatesMarkup, studentUpdatesMarkup } from './components/announcements.js';
 import { renderRegisteredActivityChart, renderScholarActivityChart } from './components/charts.js';
-import { needsReviewMarkup, adminDashboard, setDashboardChartOptions } from './views/admin/dashboard.js';
+import { needsReviewMarkup, adminDashboard, setDashboardChartOptions, setDashboardTotalCategory } from './views/admin/dashboard.js';
 import { adminScholarshipsPage, setEditingScholarship } from './views/admin/scholarships.js';
+import { adminAnnouncementsPage } from './views/admin/announcements.js';
 import { adminApplicationsPage } from './views/admin/applications.js';
 import { registeredAccountsPage } from './views/admin/registered.js';
 import { getAdminDetailAccounts, adminDetail } from './views/admin/scholars.js';
@@ -67,7 +83,13 @@ import { scholarshipsPage } from './views/student/scholarships.js';
 import { helpCenterPage } from './views/student/helpCenter.js';
 import { adminHelpRequestsPage } from './views/admin/helpRequests.js';
 import { notificationsPage } from './views/notifications.js';
-import { navigateTo, getCurrentRoute } from './router.js';
+import { navigateTo, getCurrentRoute, renderRoute } from './router.js';
+import { initRealtimeSync, broadcastLocalEvent } from './services/realtime.js';
+
+const refreshAdminAnnouncementView = () => {
+  if (['announcements', 'scholarships'].includes(getCurrentRoute())) adminAnnouncementsPage();
+  else adminDashboard();
+};
 import {
   parseExcelFile,
   importScholarsApi,
@@ -75,12 +97,21 @@ import {
   downloadExcelTemplate
 } from './services/excel.js';
 import { excelImportModalMarkup } from './components/excelModal.js';
-import { uploadRenewalDocument } from './services/documents.js';
+import {
+  uploadRenewalDocument,
+  getRenewalDocumentAccessUrl,
+  reviewRenewalDocument
+} from './services/documents.js';
 
 export const refresh = () => {
   window.lucide?.createIcons?.();
   bind();
 };
+
+const initializeUserRealtime = user => initRealtimeSync(user, () => {
+  const route = location.hash.slice(1) || 'overview';
+  renderRoute(route);
+});
 
 export const bind = () => {
   const adminStats = document.querySelector('.admin .stats-grid');
@@ -209,7 +240,7 @@ export const bind = () => {
   document.querySelectorAll('[data-delete-notif]').forEach(btn => {
     btn.onclick = () => {
       const notifId = btn.dataset.deleteNotif;
-      deleteNotification(notifId);
+      deleteNotification(notifId, getCurrentUser());
       showToast('Notification deleted.', 'info');
       notificationsPage();
     };
@@ -273,6 +304,11 @@ export const bind = () => {
 
   document.querySelectorAll('[data-open-command-palette]').forEach(btn => {
     btn.onclick = event => {
+      event.preventDefault();
+      openCommandPalette();
+    };
+    btn.onkeydown = event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();
       openCommandPalette();
     };
@@ -359,7 +395,9 @@ export const bind = () => {
       try {
         const route = getCurrentRoute();
         let targetAccounts = null;
-        if (route === 'scholars' || route === 'active-scholars') {
+        if (route === 'overview') {
+          targetAccounts = getTermRoster();
+        } else if (route === 'scholars' || route === 'active-scholars') {
           targetAccounts = getAdminDetailAccounts();
         }
         await withLoading(btn, async () => {
@@ -454,7 +492,7 @@ export const bind = () => {
 
           if (previewContainer) previewContainer.hidden = false;
           if (previewFilename) previewFilename.textContent = `${file.name} (${result.validRows.length} valid rows)`;
-          if (previewValidCount) previewValidCount.textContent = `${result.validRows.length} Valid Scholars`;
+          if (previewValidCount) previewValidCount.textContent = `${result.validRows.length} Valid Student Rows`;
 
           const previewSlice = result.validRows.slice(0, 5);
           if (previewTableBody) {
@@ -465,8 +503,8 @@ export const bind = () => {
                   <span class="preview-name">${s.lastName}, ${s.firstName} ${s.middleName ? s.middleName[0] + '.' : ''}</span>
                   <span class="preview-school">${s.school || '—'}</span>
                   <span class="preview-course">${s.course || '—'}</span>
-                  <span class="preview-type">${s.scholarType || 'Old scholar'}</span>
-                  <span class="preview-status status-active">Active</span>
+                  <span class="preview-type">New scholar</span>
+                  <span class="preview-status">Pending approval</span>
                 </div>
               `
               )
@@ -479,7 +517,7 @@ export const bind = () => {
           }
 
           confirmBtn.disabled = false;
-          confirmText.textContent = `Import ${result.validRows.length} Scholars`;
+          confirmText.textContent = `Import ${result.validRows.length} for approval`;
         } catch (err) {
           console.error('File parsing error:', err);
           showToast('Failed to parse Excel file: ' + (err.message || 'Unknown format'), 'error');
@@ -491,18 +529,14 @@ export const bind = () => {
       if (confirmBtn) {
         confirmBtn.onclick = async () => {
           if (!parsedScholars.length) return;
+          let importResult;
           try {
             await withLoading(confirmBtn, async () => {
-              await importScholarsApi(parsedScholars);
+              importResult = await importScholarsApi(parsedScholars);
             }, 'Importing...');
             closeModal();
-            showToast(`Success! Imported ${parsedScholars.length} scholars into the system.`, 'success');
-            const current = getCurrentRoute();
-            if (current === 'scholars' || current === 'active-scholars' || current === 'total-scholars') {
-              adminDetail(current === 'active-scholars' ? 'scholarships' : current === 'scholars' ? 'scholars' : 'applicants');
-            } else {
-              adminDashboard();
-            }
+            showToast(`Imported ${importResult.count} students to New Scholars for approval.`, 'success');
+            adminDetail('scholars');
             refresh();
           } catch (err) {
             showToast('Import failed: ' + (err.message || 'Unknown error'), 'error');
@@ -586,10 +620,19 @@ export const bind = () => {
     if (parentContainer) {
       parentContainer.insertAdjacentHTML(
         'beforebegin',
-        `<div class="select-pill-wrapper"><select id="year-filter" class="pill-select compact-select" aria-label="Filter by year"><option value="all">All years</option><option value="1st Year">1st Year</option><option value="2nd Year">2nd Year</option><option value="3rd Year">3rd Year</option><option value="4th Year">4th Year</option></select></div>`
+        `<div class="select-pill-wrapper"><select id="year-filter" class="pill-select compact-select" aria-label="Filter by year"><option value="all">All years</option><option value="1st Year">1st Year</option><option value="2nd Year">2nd Year</option><option value="3rd Year">3rd Year</option><option value="4th Year">4th Year</option><option value="Graduated">Graduated</option></select></div>`
       );
       window.lucide?.createIcons?.();
     }
+  }
+
+  const yearFilter = document.querySelector('#year-filter');
+  if (yearFilter) {
+    getAccounts().map(accountYearLevel).map(year => year === 'Graduating' ? 'Graduated' : year).filter(Boolean).forEach(year => {
+      if (![...yearFilter.options].some(option => option.value === year)) {
+        yearFilter.add(new Option(year, year));
+      }
+    });
   }
 
   const applyRecordFilters = () => {
@@ -597,11 +640,16 @@ export const bind = () => {
     const selectedYear = document.querySelector('#year-filter')?.value || 'all';
     const query = document.querySelector('#scholar-search-input')?.value.trim().toLowerCase() || '';
     document.querySelectorAll('.student-record-row').forEach(row => {
-      const text = row.textContent.toLowerCase();
-      const school = row.querySelector('.school-name-cell')?.textContent.trim() || row.children[3]?.textContent.trim();
+      const text = [...row.querySelectorAll('strong, span, small, input, select')]
+        .map(element => element.matches('input, select') ? element.value : element.textContent)
+        .join(' ')
+        .toLowerCase();
+      const school = row.querySelector('[data-academic-field="school"]')?.value || '';
+      const year = row.querySelector('[data-academic-field="yearLevel"]')?.value || '';
       const matchesSchool = selectedSchool === 'all' || school === selectedSchool;
+      const matchesYear = selectedYear === 'all' || year === selectedYear;
       const matchesQuery = !query || text.includes(query);
-      row.style.display = matchesSchool && matchesQuery ? 'grid' : 'none';
+      row.style.display = matchesSchool && matchesYear && matchesQuery ? 'grid' : 'none';
     });
   };
 
@@ -627,21 +675,36 @@ export const bind = () => {
   const applyBulkRosterChange = async changes => {
     const emails = selectedRosterEmails();
     if (!emails.length) return showToast('Select at least one scholar first.', 'warning');
-    const selectedAccounts = getAccounts().filter(account => emails.includes(account.email));
-    if (cloudReady()) {
-      const results = await Promise.all(selectedAccounts.filter(account => account.id).map(account =>
-        supabase.from('profiles').update(changes).eq('id', account.id)
+    const selectedAccounts = getTermRoster().filter(account => emails.includes(account.email));
+    const updateCurrentProfile = isLatestAcademicTerm();
+    const cloudChanges = { ...changes };
+    if (changes.scholar_status === 'Old scholar') {
+      cloudChanges.year_level = 'Graduated';
+      cloudChanges.requirements_status = 'Complete';
+      cloudChanges.scholar_type = 'Old scholar';
+    }
+    if (cloudReady() && updateCurrentProfile) {
+      const results = await Promise.all(selectedAccounts.filter(account => account.id && !account.importedFromExcel).map(account =>
+        supabase.from('profiles').update(cloudChanges).eq('id', account.id)
       ));
       const failed = results.find(result => result.error);
       if (failed?.error) return showToast(`Could not update selected scholars: ${failed.error.message}`, 'error');
     }
-    saveAccounts(getAccounts().map(account => emails.includes(account.email)
-      ? {
-          ...account,
-          ...(changes.requirements_status ? { requirementsStatus: changes.requirements_status } : {}),
-          ...(changes.scholar_status ? { scholarStatus: changes.scholar_status } : {})
-        }
-      : account));
+    selectedAccounts.forEach(account => saveTermAccount(account, {
+      ...(changes.requirements_status ? { requirementsStatus: changes.requirements_status } : {}),
+      ...(changes.scholar_status ? { scholarStatus: changes.scholar_status } : {}),
+      ...(changes.scholar_status === 'Old scholar' ? { yearLevel: 'Graduated', year: 'Graduated', scholarType: 'Old scholar', isNewThisTerm: false, requirementsStatus: 'Complete' } : {})
+    }));
+    if (updateCurrentProfile) {
+      saveAccounts(getAccounts().map(account => emails.includes(account.email)
+        ? {
+            ...account,
+            ...(changes.requirements_status ? { requirementsStatus: changes.requirements_status } : {}),
+            ...(changes.scholar_status ? { scholarStatus: changes.scholar_status } : {}),
+            ...(changes.scholar_status === 'Old scholar' ? { yearLevel: 'Graduated', year: 'Graduated', scholarType: 'Old scholar', isNewThisTerm: false, requirementsStatus: 'Complete' } : {})
+          }
+        : account));
+    }
     const type = document.querySelector('#roster-bulk-actions')?.dataset.rosterType || 'scholarships';
     showToast('Roster records updated successfully.', 'success');
     adminDetail(type);
@@ -654,10 +717,61 @@ export const bind = () => {
     button.onclick = () => applyBulkRosterChange({ scholar_status: button.dataset.bulkStatus });
   });
 
+  document.querySelectorAll('[data-approve-excel-scholar]').forEach(button => {
+    button.onclick = () => {
+      const email = button.dataset.approveExcelScholar?.toLowerCase();
+      const pending = getPendingExcelImports();
+      const record = pending.find(item => item.email?.toLowerCase() === email);
+      if (!record) return showToast('Pending Excel student was not found.', 'error');
+
+      const accounts = getAccounts();
+      const duplicate = accounts.some(account => account.email?.toLowerCase() === email);
+      if (duplicate) return showToast('A student with this email already exists in the roster.', 'warning');
+      const schoolCount = accounts.filter(account => account.role === 'user' && account.school === record.school).length;
+      if (schoolCount >= 100) return showToast(`${record.school} has reached the 100-student limit.`, 'error');
+
+      const approved = {
+        ...record,
+        id: `excel-import-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        scholarType: 'New scholar',
+        scholarStatus: 'Active',
+        approvalStatus: 'Approved',
+        importedFromExcel: true,
+        role: 'user'
+      };
+      saveAccounts([...accounts, approved]);
+      savePendingExcelImports(pending.filter(item => item.email?.toLowerCase() !== email));
+      showToast(`${record.name} approved and added to New Scholars.`, 'success');
+      adminDetail('scholars');
+    };
+  });
+
+  document.querySelectorAll('[data-reject-excel-scholar]').forEach(button => {
+    button.onclick = () => {
+      const email = button.dataset.rejectExcelScholar?.toLowerCase();
+      const pending = getPendingExcelImports();
+      const record = pending.find(item => item.email?.toLowerCase() === email);
+      if (!record) return showToast('Pending Excel student was not found.', 'error');
+      openConfirmModal({
+        title: 'Reject Imported Student',
+        message: `Remove ${record.name} from the pending New Scholars list?`,
+        details: 'This only removes the pending import. It does not change Active Scholar records.',
+        confirmText: 'Reject Import',
+        type: 'danger',
+        onConfirm: () => {
+          savePendingExcelImports(pending.filter(item => item.email?.toLowerCase() !== email));
+          showToast(`${record.name} was removed from pending approval.`, 'info');
+          adminDetail('scholars');
+        }
+      });
+    };
+  });
+
   document.querySelector('[data-export-scholars]')?.addEventListener('click', () => {
-    const headers = ['Name', 'Email', 'School', 'Year Level', 'Course', 'Scholar Type', 'Requirements', 'Status'];
+    const isOldScholarList = document.querySelector('#roster-bulk-actions')?.dataset.rosterType === 'scholarships';
+    const headers = ['Name', 'Email', 'School', 'Year Level', 'Course', 'Scholar Type', isOldScholarList ? 'Graduated On' : 'Requirements', 'Status'];
     const quote = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
-    const rows = getAdminDetailAccounts().map(account => [account.name, account.email, account.school, accountYearLevel(account), account.course, account.scholarType, account.requirementsStatus, account.scholarStatus]);
+    const rows = getAdminDetailAccounts().map(account => [account.name, account.email, account.school, accountYearLevel(account), account.course, account.scholarType, isOldScholarList ? account.graduatedAt : account.requirementsStatus, account.scholarStatus]);
     const blob = new Blob([[headers, ...rows].map(row => row.map(quote).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -696,7 +810,7 @@ export const bind = () => {
   document.querySelectorAll('[data-view-account], [data-view-registered-profile]').forEach(button => {
     button.onclick = () => {
       const email = button.dataset.viewRegisteredProfile || button.dataset.viewAccount;
-      const account = getAccounts().find(item => item.email === email);
+      const account = getTermRoster().find(item => item.email === email);
       if (account) {
         openStudentDetailsModal(account);
       } else {
@@ -815,13 +929,6 @@ export const bind = () => {
     };
   });
 
-  const totalScholarCard = document.querySelector('.total-card');
-  if (totalScholarCard) {
-    const totalScholars = getTotalScholars();
-    const h3 = totalScholarCard.querySelector('h3');
-    if (h3) h3.textContent = totalScholars;
-  }
-
   const activeScholarCard = document.querySelector('[data-admin-detail="scholarships"]');
   if (activeScholarCard) {
     const h3 = activeScholarCard.querySelector('h3');
@@ -834,9 +941,15 @@ export const bind = () => {
     if (h3) h3.textContent = getScholarsByType('New scholar').length;
   }
 
+  const inactiveScholarCard = document.querySelector('[data-admin-detail="inactive"]');
+  if (inactiveScholarCard) {
+    const h3 = inactiveScholarCard.querySelector('h3');
+    if (h3) h3.textContent = getInactiveScholars().length;
+  }
+
   const pendingReviewCard = document.querySelector('[data-admin-detail="review"]');
   if (pendingReviewCard) {
-    const pendingRequests = getHelpRequests().filter(request => request.status === 'Pending').length;
+    const pendingRequests = getPendingHelpCenterRequests().length;
     const h3 = pendingReviewCard.querySelector('h3');
     if (h3) h3.textContent = pendingRequests;
   }
@@ -945,6 +1058,7 @@ export const bind = () => {
         if (cloudReady()) {
           const { error } = await supabase.from('help_requests').insert({
             student_id: user.id,
+            source: 'academic-update',
             category: 'Document Verification',
             subject,
             message,
@@ -958,6 +1072,7 @@ export const bind = () => {
             id: `help-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
             userEmail: user.email,
             userName: user.name || user.email,
+            source: 'academic-update',
             category: 'Document Verification',
             subject,
             message,
@@ -1043,9 +1158,15 @@ export const bind = () => {
 
     if (cloudReady()) {
       await withLoading(btn, async () => {
-        const { error } = await supabase.from('announcements').insert({ author_id: user.id, message });
+        const { error } = await supabase.from('announcements').insert({
+          author_id: user.id,
+          message,
+          category,
+          target_school: targetSchool,
+          pinned
+        });
         if (error) return showToast(`Could not post announcement: ${error.message}`, 'error');
-        addNotification({
+        const notificationResult = await createPersistentStudentNotification({
           type: 'announcement',
           title: pinned ? `[PINNED] ${category}` : category,
           message: message.slice(0, 110) + (message.length > 110 ? '...' : ''),
@@ -1053,8 +1174,12 @@ export const bind = () => {
           priority: pinned ? 'high' : 'normal'
         });
         await loadCloudWorkspace(user);
-        showToast('Campus advisory posted successfully.', 'success');
-        adminDashboard();
+        if (notificationResult.error) {
+          showToast(`Announcement posted, but student notifications could not be saved: ${notificationResult.error.message}`, 'warning');
+        } else {
+          showToast(`Campus advisory posted. ${notificationResult.recipientCount} student notification${notificationResult.recipientCount === 1 ? '' : 's'} sent.`, 'success');
+        }
+        refreshAdminAnnouncementView();
       });
       return;
     }
@@ -1076,8 +1201,18 @@ export const bind = () => {
       targetSchool,
       priority: pinned ? 'high' : 'normal'
     });
+    const localPost = posts[0];
+    broadcastLocalEvent('ANNOUNCEMENT_PUBLISHED', {
+      id: localPost.id,
+      message,
+      category,
+      target_school: targetSchool,
+      pinned,
+      created_at: localPost.createdAt,
+      localOnly: true
+    });
     showToast('Campus advisory posted successfully.', 'success');
-    adminDashboard();
+    refreshAdminAnnouncementView();
   });
 
   document.querySelectorAll('[data-react]').forEach(button => {
@@ -1229,6 +1364,8 @@ export const bind = () => {
       const detail = x.dataset.adminDetail;
       if (detail === 'scholarships') navigateTo('active-scholars');
       else if (detail === 'scholars') navigateTo('scholars');
+      else if (detail === 'inactive') navigateTo('inactive-scholars');
+      else if (detail === 'active-total') navigateTo('active-scholar-total');
       else if (detail === 'applicants') navigateTo('total-scholars');
       else navigateTo('help-requests');
     };
@@ -1310,6 +1447,7 @@ export const bind = () => {
             .from('help_requests')
             .insert({
               student_id: user.id,
+              source: 'help-center',
               subject,
               message,
               category,
@@ -1319,10 +1457,11 @@ export const bind = () => {
           await loadCloudWorkspace(user);
         } else {
           const requests = getHelpRequests();
-          requests.unshift({
+          const request = {
             id: `ticket-${Date.now()}`,
             userEmail: user.email,
             userName: user.name || user.email,
+            source: 'help-center',
             category,
             subject,
             message,
@@ -1336,8 +1475,10 @@ export const bind = () => {
                 createdAt: new Date().toISOString()
               }
             ]
-          });
+          };
+          requests.unshift(request);
           saveHelpRequests(requests);
+          broadcastLocalEvent('HELP_REQUEST_CREATED', request);
         }
         showToast('Your inquiry ticket has been submitted to scholarship coordinators.', 'success');
         helpCenterPage();
@@ -1414,7 +1555,7 @@ export const bind = () => {
       const posts = getAnnouncements().map(post => String(post.id) === String(id) ? { ...post, ...changes } : post);
       saveAnnouncements(posts);
     }
-    adminDashboard();
+    refreshAdminAnnouncementView();
   };
   document.querySelectorAll('[data-edit-announcement]').forEach(button => {
     button.onclick = () => {
@@ -1460,7 +1601,7 @@ export const bind = () => {
             saveAnnouncements(getAnnouncements().filter(post => String(post.id) !== String(id)));
           }
           showToast('Announcement deleted successfully.', 'info');
-          adminDashboard();
+          refreshAdminAnnouncementView();
         }
       });
     };
@@ -1586,6 +1727,59 @@ export const bind = () => {
       const program = programs.find(p => String(p.id) === String(application.scholarship_id));
       openApplicationInspectionModal(application, applicant, program, async (action, remarks) => {
         await handleApplicationDecision(application, action, remarks);
+      });
+    };
+  });
+
+  document.querySelectorAll('[data-open-renewal-document]').forEach(button => {
+    button.onclick = async () => {
+      const doc = getRenewalDocs().find(item => String(item.id) === String(button.dataset.openRenewalDocument));
+      if (!doc) return showToast('Renewal document record not found.', 'error');
+      const preview = window.open('', '_blank');
+      if (!preview) return showToast('Allow pop-ups in your browser to view the uploaded file.', 'warning');
+      preview.opener = null;
+      try {
+        const url = await getRenewalDocumentAccessUrl(doc);
+        preview.location = url;
+      } catch (error) {
+        preview.close();
+        showToast(`Could not open the uploaded file: ${error.message}`, 'error');
+      }
+    };
+  });
+
+  document.querySelectorAll('[data-review-renewal-document]').forEach(button => {
+    button.onclick = () => {
+      const doc = getRenewalDocs().find(item => String(item.id) === String(button.dataset.documentId));
+      if (!doc) return showToast('Renewal document record not found.', 'error');
+      const decision = button.dataset.reviewRenewalDocument;
+      const isReject = decision === 'Rejected';
+      openPromptModal({
+        title: isReject ? 'Request a New Upload' : 'Approve Renewal Document',
+        message: isReject
+          ? `Tell ${doc.studentName || 'the student'} what needs to be corrected. This note will be sent to the student:`
+          : `Add a review note for ${doc.studentName || 'the student'} (visible to the student):`,
+        placeholder: isReject ? 'Explain what is missing or unclear...' : 'Optional approval note...',
+        defaultValue: doc.reviewer_notes || (isReject ? 'Please re-upload a clear and complete copy.' : 'Document approved.'),
+        multiline: true,
+        confirmText: isReject ? 'Request Re-upload' : 'Approve Document',
+        onConfirm: async reviewerNotes => {
+          try {
+            button.disabled = true;
+            await reviewRenewalDocument({
+              docId: doc.id,
+              status: decision,
+              reviewerNotes,
+              reviewerUser: getCurrentUser()
+            });
+            if (cloudReady()) await loadCloudWorkspace(getCurrentUser());
+            showToast(isReject ? 'Re-upload requested and student notified.' : 'Renewal document approved and student notified.', 'success');
+            adminApplicationsPage();
+          } catch (error) {
+            button.disabled = false;
+            showToast(`Could not save document review: ${error.message}`, 'error');
+          }
+        }
       });
     };
   });
@@ -1965,6 +2159,7 @@ export const bind = () => {
       await withLoading(btn, async () => {
         const { error } = await supabase.from('help_requests').insert({
           student_id: user.id,
+          source: 'help-center',
           subject,
           message,
           category,
@@ -1987,6 +2182,7 @@ export const bind = () => {
       id: `help-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       userEmail: user.email,
       userName: user.name || user.email,
+      source: 'help-center',
       category,
       subject,
       message,
@@ -1997,6 +2193,7 @@ export const bind = () => {
       thread: initialThread
     });
     saveHelpRequests(requests);
+    broadcastLocalEvent('HELP_REQUEST_CREATED', requests.at(-1));
     helpCenterPage();
     showToast('Inquiry ticket submitted successfully.', 'success');
     const feedback = document.querySelector('#help-form-feedback');
@@ -2086,19 +2283,62 @@ export const bind = () => {
     });
   });
 
-  document.querySelector('#dashboard-term-filter')?.addEventListener('change', event => {
-    setDashboardChartOptions({ term: event.target.value });
+  document.querySelector('#graduation-chart-period')?.addEventListener('change', event => {
+    setDashboardChartOptions({ graduationPeriod: event.target.value });
+    adminDashboard();
+  });
+  document.querySelector('#graduation-year-filter')?.addEventListener('change', event => {
+    setDashboardChartOptions({ graduationYear: event.target.value });
     adminDashboard();
   });
   document.querySelector('#application-chart-range')?.addEventListener('change', event => {
     setDashboardChartOptions({ range: event.target.value });
     adminDashboard();
   });
-  document.querySelector('[data-toggle-distribution-details]')?.addEventListener('click', () => {
-    const details = document.querySelector('#distribution-details');
-    if (details) details.hidden = !details.hidden;
+  document.querySelector('#academic-term-select')?.addEventListener('change', event => {
+    if (!setSelectedAcademicTermKey(event.target.value)) return;
+    adminDashboard();
   });
-
+  document.querySelector('[data-randomize-semester]')?.addEventListener('click', () => {
+    const result = randomizeSelectedSecondSemester();
+    if (result.error) return showToast(result.error, 'warning');
+    showToast(`Second Semester updated: ${result.inactive} marked inactive and ${result.transfers} school transfers. Old Scholars and First Semester were kept unchanged.`, 'success');
+    adminDashboard();
+  });
+  document.querySelector('[data-start-next-term]')?.addEventListener('click', () => {
+    const currentTerm = getSelectedAcademicTerm();
+    if (!currentTerm) return showToast('Select an academic term first.', 'error');
+    const startsNewAcademicYear = currentTerm.semester === 'Second Semester';
+    openConfirmModal({
+      title: 'Start the Next Semester',
+      message: `Create the next term after ${academicTermLabel(currentTerm)}?`,
+      details: `The current roster will be copied into the next term. ${startsNewAcademicYear ? '1st to 3rd Year scholars will advance one year level.' : 'Year levels will stay the same for the second semester.'} 4th Year scholars remain 4th Year until graduation is confirmed. Previous semester records will be kept.`,
+      confirmText: 'Create Next Semester',
+      type: 'primary',
+      onConfirm: () => {
+        const result = createNextAcademicTerm();
+        if (result.error) return showToast(result.error, 'error');
+        showToast(result.alreadyExists
+          ? `${academicTermLabel(result.term)} already exists; opened it.`
+          : `${academicTermLabel(result.term)} created from the previous roster.`, 'success');
+        adminDashboard();
+      }
+    });
+  });
+  const totalScholarCategory = document.querySelector('#total-scholar-category');
+  totalScholarCategory?.addEventListener('change', event => {
+    setDashboardTotalCategory(event.target.value);
+    adminDashboard();
+  });
+  document.querySelector('[data-total-scholar-details]')?.addEventListener('click', () => {
+    const routes = {
+      total: 'total-scholars',
+      old: 'active-scholars',
+      active: 'active-scholar-total',
+      inactive: 'inactive-scholars'
+    };
+    navigateTo(routes[totalScholarCategory?.value] || 'total-scholars');
+  });
   document.querySelector('[data-cancel-scholarship-edit]')?.addEventListener('click', () => {
     setEditingScholarship(null);
     adminScholarshipsPage();
@@ -2191,7 +2431,7 @@ export const bind = () => {
           { onConflict: 'school_name' }
         );
         if (error) return showToast(`Could not save reminder: ${error.message}`, 'error');
-        addNotification({
+        const notificationResult = await createPersistentStudentNotification({
           type: 'deadline',
           title: `Renewal Deadline Announced: ${school}`,
           message: `The official renewal deadline for ${school} has been set to ${formatSchedule(deadline)}. Please prepare your renewal documents.`,
@@ -2199,7 +2439,11 @@ export const bind = () => {
           priority: 'high'
         });
         await loadCloudWorkspace(user);
-        showToast(`Renewal reminder saved for ${school}.`, 'success');
+        if (notificationResult.error) {
+          showToast(`Deadline saved, but student notifications could not be saved: ${notificationResult.error.message}`, 'warning');
+        } else {
+          showToast(`Renewal reminder saved for ${school}; ${notificationResult.recipientCount} student notification${notificationResult.recipientCount === 1 ? '' : 's'} sent.`, 'success');
+        }
         adminDashboard();
       });
       return;
@@ -2211,6 +2455,12 @@ export const bind = () => {
       message: `The official renewal deadline for ${school} has been set to ${formatSchedule(deadline)}. Please prepare your renewal documents.`,
       targetSchool: school,
       priority: 'high'
+    });
+    broadcastLocalEvent('SCHEDULE_UPDATED', {
+      school_name: school,
+      deadline_at: deadline,
+      schedule_at: getRenewalSchedules()[school] || null,
+      localOnly: true
     });
     showToast(`Renewal reminder saved for ${school}.`, 'success');
     adminDashboard();
@@ -2235,7 +2485,7 @@ export const bind = () => {
           { onConflict: 'school_name' }
         );
         if (error) return showToast(`Could not save schedule: ${error.message}`, 'error');
-        addNotification({
+        const notificationResult = await createPersistentStudentNotification({
           type: 'schedule',
           title: `Renewal Appointment Scheduled: ${school}`,
           message: `Official renewal appointment schedule for ${school} is confirmed for ${formatSchedule(schedule)}.`,
@@ -2243,7 +2493,11 @@ export const bind = () => {
           priority: 'high'
         });
         await loadCloudWorkspace(user);
-        showToast(`Renewal schedule saved for ${school}.`, 'success');
+        if (notificationResult.error) {
+          showToast(`Appointment schedule saved, but student notifications could not be saved: ${notificationResult.error.message}`, 'warning');
+        } else {
+          showToast(`Renewal schedule saved for ${school}; ${notificationResult.recipientCount} student notification${notificationResult.recipientCount === 1 ? '' : 's'} sent.`, 'success');
+        }
         adminDashboard();
       });
       return;
@@ -2255,6 +2509,12 @@ export const bind = () => {
       message: `Official renewal appointment schedule for ${school} is confirmed for ${formatSchedule(schedule)}.`,
       targetSchool: school,
       priority: 'high'
+    });
+    broadcastLocalEvent('SCHEDULE_UPDATED', {
+      school_name: school,
+      deadline_at: getRenewalDeadlines()[school] || null,
+      schedule_at: schedule,
+      localOnly: true
     });
     showToast(`Renewal schedule saved for ${school}.`, 'success');
     adminDashboard();
@@ -2371,17 +2631,26 @@ export const bind = () => {
       } else {
         select.classList.toggle('active', select.value === 'Active');
         select.classList.toggle('non-active', select.value === 'Non-active');
+        select.classList.toggle('old-scholar', select.value === 'Old scholar');
       }
       const row = select.closest('.student-record-row');
       const email = row?.dataset.accountEmail;
       if (!email) return;
-      const account = getAccounts().find(item => item.email === email);
-      if (cloudReady() && account?.id) {
+      const account = getTermRoster().find(item => item.email === email);
+      const updateCurrentProfile = isLatestAcademicTerm();
+      const selectedStatus = row.querySelector('.status-select')?.value || 'Active';
+      const recordPatch = {
+        requirementsStatus: row.querySelector('.requirement-select')?.value || 'Complete',
+        scholarStatus: selectedStatus,
+        ...(selectedStatus === 'Old scholar' ? { yearLevel: 'Graduated', year: 'Graduated', scholarType: 'Old scholar', isNewThisTerm: false, requirementsStatus: 'Complete' } : {})
+      };
+      if (cloudReady() && updateCurrentProfile && account?.id && !account.importedFromExcel) {
         supabase
           .from('profiles')
           .update({
-            requirements_status: row.querySelector('.requirement-select')?.value || 'Complete',
-            scholar_status: row.querySelector('.status-select')?.value || 'Active'
+            requirements_status: recordPatch.requirementsStatus,
+            scholar_status: recordPatch.scholarStatus,
+            ...(selectedStatus === 'Old scholar' ? { year_level: 'Graduated', scholar_type: 'Old scholar' } : {})
           })
           .eq('id', account.id)
           .then(({ error }) => {
@@ -2389,18 +2658,11 @@ export const bind = () => {
             else showToast('Scholar compliance record updated.', 'success');
           });
       }
-      saveAccounts(
-        getAccounts().map(account =>
-          account.email === email
-            ? {
-                ...account,
-                requirementsStatus: row.querySelector('.requirement-select')?.value || 'Complete',
-                scholarStatus: row.querySelector('.status-select')?.value || 'Active'
-              }
-            : account
-        )
-      );
-      if (!cloudReady()) {
+      if (account) saveTermAccount(account, recordPatch);
+      if (updateCurrentProfile) {
+        saveAccounts(getAccounts().map(item => item.email === email ? { ...item, ...recordPatch } : item));
+      }
+      if (!cloudReady() || !updateCurrentProfile || account?.importedFromExcel) {
         showToast('Scholar compliance record updated.', 'success');
       }
 
@@ -2416,8 +2678,67 @@ export const bind = () => {
           targetSchool: account?.school || null,
           priority: isLacking ? 'urgent' : 'normal'
         });
+      } else {
+        const rosterType = document.querySelector('#roster-bulk-actions')?.dataset.rosterType;
+        if (rosterType) adminDetail(rosterType);
       }
     };
+  });
+
+  document.querySelectorAll('.academic-edit-field').forEach(field => {
+    field.addEventListener('change', () => {
+      const row = field.closest('.student-record-row');
+      const email = row?.dataset.accountEmail;
+      const fieldName = field.dataset.academicField;
+      const account = getTermRoster().find(item => item.email === email);
+      if (!account || !['school', 'yearLevel', 'course', 'graduatedAt'].includes(fieldName)) return;
+
+      const value = field.value.trim();
+      const currentValue = fieldName === 'yearLevel'
+        ? account.yearLevel || account.year || ''
+        : account[fieldName] || '';
+      if (!value && fieldName !== 'graduatedAt') {
+        field.value = currentValue;
+        return showToast('This academic field cannot be empty.', 'error');
+      }
+      if (fieldName === 'school') {
+        const destinationCount = getTermRoster().filter(item => item.email !== email && item.school === value).length;
+        if (destinationCount >= 100) {
+          field.value = currentValue;
+          return showToast(`${value} has reached the 100-student limit for this semester.`, 'error');
+        }
+      }
+      if (value === currentValue) return;
+
+      const profileUpdate = fieldName === 'yearLevel'
+        ? { year_level: value }
+        : fieldName === 'graduatedAt'
+          ? { graduated_at: value || null }
+        : { [fieldName]: value };
+      const termPatch = fieldName === 'yearLevel'
+        ? { yearLevel: value, year: value }
+        : { [fieldName]: value };
+      saveTermAccount(account, termPatch);
+      const updateCurrentProfile = isLatestAcademicTerm();
+      if (updateCurrentProfile) saveAccounts(getAccounts().map(item => item.email === email
+        ? {
+            ...item,
+            ...termPatch
+          }
+        : item));
+
+      if (cloudReady() && updateCurrentProfile && account.id && !account.importedFromExcel && !String(account.id).startsWith('demo-')) {
+        supabase.from('profiles').update(profileUpdate).eq('id', account.id).then(({ error }) => {
+          if (error) showToast(`Could not update academic record: ${error.message}`, 'error');
+          else showToast('Academic record updated successfully.', 'success');
+        });
+      } else {
+        showToast('Academic record updated successfully.', 'success');
+      }
+
+      const rosterType = document.querySelector('#roster-bulk-actions')?.dataset.rosterType;
+      if (rosterType) adminDetail(rosterType);
+    });
   });
 
   document.querySelectorAll('.help-status-select').forEach(select => {
@@ -2590,26 +2911,25 @@ export const bind = () => {
       const email = row.dataset.accountEmail;
       const scholarName = row.children[1]?.textContent.trim() || 'this';
       openConfirmModal({
-        title: 'Delete Scholar Record',
-        message: `Delete ${scholarName} scholar record?`,
-        details: 'This action permanently removes the record from the active roster. This cannot be undone.',
-        confirmText: 'Delete Record',
-        type: 'danger',
+        title: 'Mark Scholar Inactive',
+        message: `Mark ${scholarName} inactive for this semester?`,
+        details: 'The scholar will move to Inactive Scholars for the selected term. Earlier semester history and the account will be preserved.',
+        confirmText: 'Mark Inactive',
+        type: 'warning',
         onConfirm: async () => {
-          const account = getAccounts().find(item => item.email === email);
-          if (cloudReady() && account?.id) {
-            const { error } = await supabase
-              .from('profiles')
-              .update({ scholar_status: 'Non-active' })
-              .eq('id', account.id);
-            if (error) return showToast(`Could not deactivate scholar: ${error.message}`, 'error');
-            showToast('Cloud scholar accounts are deactivated rather than deleted to preserve audit data.', 'info');
-            return navigateTo('overview', true);
+          const account = getTermRoster().find(item => item.email === email);
+          if (!account) return showToast('Scholar record was not found in this semester.', 'error');
+          saveTermAccount(account, { scholarStatus: 'Non-active' });
+          if (isLatestAcademicTerm()) {
+            saveAccounts(getAccounts().map(item => item.email === email ? { ...item, scholarStatus: 'Non-active' } : item));
+            if (cloudReady() && account.id && !account.importedFromExcel) {
+              const { error } = await supabase.from('profiles').update({ scholar_status: 'Non-active' }).eq('id', account.id);
+              if (error) return showToast(`Semester roster saved, but profile update failed: ${error.message}`, 'error');
+            }
           }
-          if (email) saveAccounts(getAccounts().filter(account => account.email !== email));
-          row.style.opacity = '0';
-          setTimeout(() => row.remove(), 160);
-          showToast(`Scholar record for ${scholarName} deleted.`, 'info');
+          showToast(`${scholarName} marked inactive for this semester.`, 'success');
+          const rosterType = document.querySelector('#roster-bulk-actions')?.dataset.rosterType || 'scholars';
+          adminDetail(rosterType);
         }
       });
     };
@@ -2639,7 +2959,10 @@ export const bind = () => {
           const { data, error } = await supabase.auth.signInWithPassword({ email: loginId, password });
           if (!error && data?.session) {
             const account = await loadCloudSession(rememberMe);
-            if (account) return navigateTo('overview', true);
+            if (account) {
+              initializeUserRealtime(account);
+              return navigateTo('overview', true);
+            }
           } else if (error && error.message !== 'Invalid login credentials') {
             if (error.message.includes('confirm')) {
               return showAuthMessage(error.message);
@@ -2660,6 +2983,7 @@ export const bind = () => {
             try { await supabase.auth.signOut(); } catch {}
           }
           persistSession(ADMIN);
+          initializeUserRealtime(ADMIN);
           return navigateTo('overview', true);
         }
         return showAuthMessage('Incorrect password. Please try again.');
@@ -2688,6 +3012,7 @@ export const bind = () => {
 
         const { password: _pw, ...safeAccount } = account;
         persistSession(safeAccount);
+        initializeUserRealtime(safeAccount);
         return navigateTo('overview', true);
       }
 
@@ -2745,6 +3070,13 @@ export const bind = () => {
           options: { data: profileFields(account) }
         });
         if (error) return showAuthMessage(error.message);
+        if (data.user) {
+          broadcastLocalEvent('ACCOUNT_CREATED', {
+            ...account,
+            id: data.user.id,
+            addedByAdmin: false
+          });
+        }
         clearAuthMessage();
         showAuthMessage(
           data.session
@@ -2771,7 +3103,9 @@ export const bind = () => {
     accounts.push(account);
     saveAccounts(accounts);
     const { password: _pw, ...safeAccount } = account;
+    broadcastLocalEvent('ACCOUNT_CREATED', { ...safeAccount, addedByAdmin: false });
     localStorage.setItem('scholarHubCurrentUser', JSON.stringify(safeAccount));
+    initializeUserRealtime(safeAccount);
     navigateTo('overview', true);
   });
 
@@ -2840,6 +3174,7 @@ export const bind = () => {
     const requests = getHelpRequests();
     const newTicket = {
       id: Date.now(),
+      source: 'account-recovery',
       subject: `Urgent: Account Password Recovery (${email})`,
       category: 'Account / Profile Issue',
       message: `Student scholar requires administrative assistance recovering account credentials for ${email}. Provided contact number: ${phone || 'Not specified'}.`,

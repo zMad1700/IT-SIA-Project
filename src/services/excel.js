@@ -1,8 +1,6 @@
 // Client-side Excel API Service for importing, parsing, and exporting scholar spreadsheets
 import * as XLSX from 'xlsx';
-import { supabase, cloudReady } from './supabase.js';
-import { getAccounts, saveAccounts, addNotification } from './storage.js';
-import { hashPassword } from './auth.js';
+import { getAccounts, getPendingExcelImports, savePendingExcelImports } from './storage.js';
 
 export const normalizeYearLevel = val => {
   if (!val) return '1st Year';
@@ -138,9 +136,10 @@ export const parseExcelFile = async fileInput => {
       yearLevel,
       year: yearLevel,
       school,
-      scholarType: 'Old scholar',
+      scholarType: 'New scholar',
       requirementsStatus: 'Complete',
-      scholarStatus: 'Active',
+      scholarStatus: 'Non-active',
+      approvalStatus: 'Pending',
       role: 'user',
       registeredAt: new Date().toISOString(),
       addedByAdmin: true,
@@ -171,75 +170,30 @@ export const importScholarsApi = async scholars => {
   if (!scholars || !scholars.length) {
     throw new Error('No valid scholar records to import.');
   }
+  const pending = getPendingExcelImports();
+  const existingEmails = new Set([
+    ...getAccounts().map(account => account.email?.toLowerCase()).filter(Boolean),
+    ...pending.map(account => account.email?.toLowerCase()).filter(Boolean)
+  ]);
+  const newImports = [];
 
-  // 1. Cloud Supabase Sync if active
-  if (cloudReady()) {
-    const cloudPayload = scholars.map(s => ({
-      name: s.name,
-      first_name: s.firstName,
-      middle_name: s.middleName,
-      last_name: s.lastName,
-      email: s.email,
-      phone: s.phone || null,
-      sex: s.sex,
-      purok: s.purok || null,
-      barangay: s.barangay || null,
-      municipality: s.municipality || null,
-      school: s.school,
-      course: s.course,
-      year_level: s.yearLevel,
-      scholar_type: s.scholarType,
-      requirements_status: s.requirementsStatus,
-      scholar_status: s.scholarStatus,
-      role: 'user',
-      added_by_admin: true
-    }));
-
-    const { error } = await supabase
-      .from('profiles')
-      .upsert(cloudPayload, { onConflict: 'email' });
-
-    if (error) {
-      console.warn('Cloud Supabase upsert error:', error.message);
-    }
-  }
-
-  // 2. Local Storage Persistence
-  const defaultPasswordHash = await hashPassword('scholar123');
-  const currentAccounts = getAccounts();
-  const existingEmails = new Set(currentAccounts.map(a => a.email.toLowerCase()));
-
-  const newRecords = [];
-  const updatedAccounts = currentAccounts.map(account => {
-    const match = scholars.find(s => s.email.toLowerCase() === account.email.toLowerCase());
-    return match ? { ...account, ...match } : account;
+  scholars.forEach((scholar, index) => {
+    const email = String(scholar.email || '').trim().toLowerCase();
+    if (!email || existingEmails.has(email)) return;
+    existingEmails.add(email);
+    newImports.push({
+      ...scholar,
+      id: `pending-excel-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}`,
+      email,
+      scholarType: 'New scholar',
+      scholarStatus: 'Non-active',
+      approvalStatus: 'Pending'
+    });
   });
 
-  scholars.forEach(scholar => {
-    if (!existingEmails.has(scholar.email.toLowerCase())) {
-      newRecords.push({
-        ...scholar,
-        password: scholar.password || defaultPasswordHash
-      });
-      existingEmails.add(scholar.email.toLowerCase());
-    }
-  });
-
-  const finalAccounts = [...updatedAccounts, ...newRecords];
-  saveAccounts(finalAccounts);
-
-  // 3. Trigger in-app notification
-  addNotification({
-    type: 'verified',
-    title: 'Excel Scholar Import Successful',
-    message: `Successfully imported and verified ${scholars.length} scholar records into the official roster.`,
-    priority: 'normal'
-  });
-
-  return {
-    success: true,
-    count: scholars.length
-  };
+  if (!newImports.length) throw new Error('No new students to import. Their emails may already exist in the roster or pending queue.');
+  savePendingExcelImports([...pending, ...newImports]);
+  return { success: true, count: newImports.length };
 };
 
 /**
@@ -260,6 +214,7 @@ export const exportScholarsApi = (accounts, filename = 'scholarhub_masterlist.xl
     'School': account.school || '',
     'Course': account.course || '',
     'Year Level': account.yearLevel || account.year || '',
+    'Graduation Date': account.graduatedAt || '',
     'Scholar Type': account.scholarType || 'Old scholar',
     'Requirements Status': account.requirementsStatus || 'Complete',
     'Grant Status': account.scholarStatus || 'Active',

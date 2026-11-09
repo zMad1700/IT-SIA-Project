@@ -5,6 +5,7 @@ import { postTime } from '../../utils/formatters.js';
 import { scholarships } from '../../config/constants.js';
 import { getAccounts } from '../../services/storage.js';
 import { getScholarshipCatalog, getApplicationsCache } from '../../services/storage.js';
+import { getAllRenewalSubmissions } from '../../services/documents.js';
 import { accountYearLevel } from '../../services/auth.js';
 import { sidebar, topbar } from '../../components/layout.js';
 import { refresh } from '../../events.js';
@@ -37,7 +38,9 @@ export const adminApplicationsPage = () => {
         status: 'Open'
       }));
   const applications = getApplicationsCache();
+  const renewalSubmissions = getAllRenewalSubmissions({ academicYear: null, semester: null });
   const submitted = applications.filter(item => item.status === 'Submitted').length;
+  const renewalPending = renewalSubmissions.filter(item => item.status === 'Pending').length;
 
   app.innerHTML = `<div class="portal admin">
     <div class="sidebar-backdrop"></div>
@@ -142,12 +145,7 @@ export const adminApplicationsPage = () => {
                 <div class="empty-state-card">
                   <div class="empty-state-icon-wrap">${icon('inbox', 26)}</div>
                   <h3 class="empty-state-title">No Applications in Queue</h3>
-                  <p class="empty-state-desc">Students have not submitted any scholarship applications yet. Review or publish programs in the scholarship catalog.</p>
-                  <div class="empty-state-cta-wrap">
-                    <button type="button" class="primary-pill-btn" data-page="scholarships">
-                      ${icon('book-open', 14)} <span>Manage Scholarship Programs</span>
-                    </button>
-                  </div>
+                  <p class="empty-state-desc">Students have not submitted any scholarship applications yet. Renewal checklist uploads are listed in the document review queue below.</p>
                 </div>
               `}
             </div>
@@ -162,6 +160,46 @@ export const adminApplicationsPage = () => {
               </button>
             </div>
           </div>
+        </section>
+
+        <section class="modern-card table-section-card renewal-review-queue">
+          <div class="card-header table-control-bar">
+            <div>
+              <h2 class="card-title">Renewal Document Review Queue</h2>
+              <p class="card-subtitle">${renewalSubmissions.length} renewal document${renewalSubmissions.length === 1 ? '' : 's'} submitted from student checklists. ${renewalPending} awaiting review.</p>
+            </div>
+            <span class="status-pill ${renewalPending ? 'status-pill-pending' : 'status-pill-done'}">${icon('files', 13)} ${renewalPending} Pending</span>
+          </div>
+          ${renewalSubmissions.length ? `<div class="renewal-review-list">
+            ${renewalSubmissions.map(doc => {
+              const status = doc.status || 'Pending';
+              const statusStyle = status === 'Approved' ? 'status-pill-done' : status === 'Rejected' ? 'status-pill-danger' : 'status-pill-pending';
+              const academicTerm = [doc.academic_year, doc.semester].filter(Boolean).join(' · ') || 'Term not specified';
+              const studentSummary = [doc.school, doc.course, doc.yearLevel].filter(value => value && value !== 'Not specified').join(' · ');
+              return `<article class="renewal-review-row" data-renewal-review-row data-document-status="${escapeHtml(status)}">
+                <div class="renewal-review-student">
+                  <span class="renewal-review-avatar">${icon('user-round', 16)}</span>
+                  <div><strong>${escapeHtml(doc.studentName)}</strong><small>${escapeHtml(doc.studentEmail || 'Student email unavailable')}</small></div>
+                </div>
+                <div class="renewal-review-document">
+                  <strong>${escapeHtml(doc.document_type || 'Renewal document')}</strong>
+                  <small>${escapeHtml(doc.file_name || 'File name unavailable')} · ${escapeHtml(academicTerm)}</small>
+                  ${studentSummary ? `<small>${escapeHtml(studentSummary)}</small>` : ''}
+                </div>
+                <small class="renewal-review-date">${doc.submitted_at ? escapeHtml(postTime(doc.submitted_at)) : 'Date unavailable'}</small>
+                <span class="status-pill ${statusStyle}">${escapeHtml(status)}</span>
+                <div class="renewal-review-actions">
+                  <button type="button" class="table-edit-btn" data-open-renewal-document="${escapeHtml(doc.id)}" ${doc.file_url ? '' : 'disabled'}>${icon('file-search', 13)} View file</button>
+                  <button type="button" class="secondary-pill-btn" data-review-renewal-document="Approved" data-document-id="${escapeHtml(doc.id)}">${icon('check', 13)} Approve</button>
+                  <button type="button" class="secondary-pill-btn renewal-reject-btn" data-review-renewal-document="Rejected" data-document-id="${escapeHtml(doc.id)}">${icon('rotate-ccw', 13)} Request re-upload</button>
+                </div>
+              </article>`;
+            }).join('')}
+          </div>` : `<div class="empty-state-card renewal-review-empty">
+            <div class="empty-state-icon-wrap">${icon('files', 24)}</div>
+            <h3 class="empty-state-title">No Renewal Documents Submitted</h3>
+            <p class="empty-state-desc">Student checklist uploads will appear here for administrative review.</p>
+          </div>`}
         </section>
       </main>
     </div>

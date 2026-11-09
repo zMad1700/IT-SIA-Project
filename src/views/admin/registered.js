@@ -137,7 +137,7 @@ export const registeredAccountsPage = () => {
                               <button type="button" class="table-edit-btn" data-view-registered-profile="${escapeHtml(account.email)}" title="View complete profile">
                                 ${icon('eye', 13)} Profile
                               </button>
-                              ${account.scholarStatus !== 'Active' ? `
+                              ${!['Active', 'Old scholar'].includes(account.scholarStatus || 'Active') ? `
                                 <button type="button" class="primary-pill-btn" data-enroll-as-scholar="${escapeHtml(account.email)}" style="padding:4px 9px;font-size:11px;" title="Enroll into active scholar roster">
                                   ${icon('award', 12)} Enroll
                                 </button>

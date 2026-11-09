@@ -3,22 +3,23 @@
 import { icon, userAvatar, displayName, escapeHtml } from '../utils/dom.js';
 import { getCurrentUser } from '../services/auth.js';
 import { getUnreadNotificationsCount } from '../services/storage.js';
+import { getSelectedAcademicTerm } from '../services/academicTerms.js';
 import { notificationCenterMarkup } from './notifications.js';
 
 export const sidebar = (admin, page = 'overview') => {
   const user = getCurrentUser();
   const unreadCount = getUnreadNotificationsCount(user);
+  const selectedTerm = admin ? getSelectedAcademicTerm() : null;
 
   const mainNav = admin
     ? [
         ['layout-grid', 'Overview', 'overview'],
         ['file-text', 'Applications', 'applications'],
-        ['award', 'Scholarships', 'scholarships'],
+        ['megaphone', 'Announcements', 'announcements'],
         ['users', 'Registered Accounts', 'registered-accounts']
       ]
     : [
         ['layout-grid', 'Overview', 'overview'],
-        ['award', 'Scholarships', 'scholarships'],
         ['user', 'My Profile', 'my-profile']
       ];
 
@@ -42,8 +43,8 @@ export const sidebar = (admin, page = 'overview') => {
 
     <div class="sidebar-search" data-open-command-palette role="button" tabindex="0" title="Open Command Palette (Ctrl+K)">
       ${icon('search', 16)}
-      <input type="text" placeholder="Quick search..." aria-label="Quick search (Ctrl+K)" readonly data-open-command-palette />
-      <span class="search-filter-icon" data-open-command-palette><kbd class="sidebar-search-kbd">⌘K</kbd></span>
+      <input type="text" placeholder="Quick search..." aria-label="Quick search (Ctrl+K)" readonly />
+      <span class="search-filter-icon"><kbd class="sidebar-search-kbd">⌘K</kbd></span>
     </div>
 
     <div class="sidebar-section">
@@ -81,7 +82,7 @@ export const sidebar = (admin, page = 'overview') => {
       <div class="sidebar-status-card">
         <div class="status-card-header">
           <div class="status-badge-icon">${icon('sparkles', 16)}</div>
-          <span class="status-pill-badge">A.Y. 2026-2027</span>
+          <span class="status-pill-badge">A.Y. ${escapeHtml(selectedTerm?.academicYear || '2026-2027')}</span>
         </div>
         <strong>Scholarship Portal</strong>
         <p>Operational &amp; Accepting Submissions</p>
@@ -108,13 +109,17 @@ export const topbar = (admin, currentRoute = 'overview') => {
             ? 'Pending Review'
             : currentRoute === 'registered-accounts'
               ? 'Registered Accounts'
-              : currentRoute === 'scholarships'
-                ? 'Scholarships'
+              : currentRoute === 'announcements' || currentRoute === 'scholarships'
+                ? 'Announcements'
                 : currentRoute === 'scholars'
                   ? 'New Scholars'
                   : currentRoute === 'active-scholars'
-                    ? 'Active Scholars'
-                    : 'Dashboard';
+                    ? 'Old Scholars'
+                    : currentRoute === 'inactive-scholars'
+                      ? 'Inactive Scholars'
+                      : currentRoute === 'active-scholar-total'
+                        ? 'Active Scholars'
+                      : 'Dashboard';
 
   return `<header class="topbar">
     <div class="topbar-left">
@@ -173,14 +178,14 @@ export const stat = (label, value, trend, iconName, color, detail) => {
       <div class="stat-icon-box ${color}">
         ${icon(iconName, 20)}
       </div>
-      <div class="stat-trend-badge ${isUp ? 'trend-up' : 'trend-down'}">
+      ${trend === '' ? '' : `<div class="stat-trend-badge ${isUp ? 'trend-up' : 'trend-down'}">
         ${isUp ? icon('arrow-up-right', 13) : icon('arrow-down-right', 13)}
         <span>${trendText}</span>
-      </div>
+      </div>`}
     </div>
 
     <div class="stat-card-body">
-      <h3 class="stat-metric-value">${value}</h3>
+      ${value == null ? '' : `<h3 class="stat-metric-value">${value}</h3>`}
       <p class="stat-metric-label">${label}</p>
     </div>
 

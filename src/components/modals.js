@@ -1,10 +1,11 @@
 // Modals and dialog components in modern SaaS theme
 
 import { icon, escapeHtml, userAvatar } from '../utils/dom.js';
-import { schools, scholarships } from '../config/constants.js';
+import { schools } from '../config/constants.js';
 import { supabase } from '../services/supabase.js';
-import { getAccounts, saveAccounts, getScholarshipCatalog } from '../services/storage.js';
+import { getAccounts, saveAccounts } from '../services/storage.js';
 import { getCurrentUser, hashPassword, profileFields } from '../services/auth.js';
+import { saveTermAccount } from '../services/academicTerms.js';
 import { navigateTo } from '../router.js';
 import { showToast } from './toast.js';
 
@@ -195,6 +196,7 @@ export const openAddScholarModal = () => {
     account.password = await hashPassword(modal.querySelector('#add-password').value);
     accounts.push(account);
     saveAccounts(accounts);
+    saveTermAccount(account, { isNewThisTerm: account.scholarType === 'New scholar' });
     close();
     showToast(`Scholar ${account.name} added to official roster successfully.`, 'success');
     navigateTo('active-scholars');
@@ -714,7 +716,7 @@ export const openAcademicUpdateRequestModal = (user, onSubmitted) => {
                   <option value="2nd Year" ${currentYear === '2nd Year' ? 'selected' : ''}>2nd Year</option>
                   <option value="3rd Year" ${currentYear === '3rd Year' ? 'selected' : ''}>3rd Year</option>
                   <option value="4th Year" ${currentYear === '4th Year' ? 'selected' : ''}>4th Year</option>
-                  <option value="Graduating" ${currentYear === 'Graduating' ? 'selected' : ''}>Graduating</option>
+                  <option value="Graduated" ${['Graduated', 'Graduating'].includes(currentYear) ? 'selected' : ''}>Graduated</option>
                 </select>
               </div>
             </div>
@@ -972,7 +974,7 @@ export const openCommandPalette = () => {
   if (isAdmin) {
     commands.push(
       { id: 'nav-overview', group: 'Navigation', icon: 'layout-grid', title: 'Overview Dashboard', desc: 'Main administrative analytics & renewal schedules', action: () => navigateTo('overview', true) },
-      { id: 'nav-scholarships', group: 'Navigation', icon: 'award', title: 'Scholarship Programs', desc: 'Manage funding grants, deadlines & categories', action: () => navigateTo('scholarships', true) },
+      { id: 'nav-announcements', group: 'Navigation', icon: 'megaphone', title: 'Announcements', desc: 'Publish campus notices and new scholar updates', action: () => navigateTo('announcements', true) },
       { id: 'nav-applications', group: 'Navigation', icon: 'clipboard-check', title: 'Application Review Pipeline', desc: 'Review, approve, or reject student applicants', action: () => navigateTo('applications', true) },
       { id: 'nav-scholars', group: 'Navigation', icon: 'users', title: 'Scholar Roster', desc: 'Official directory of new and returning scholars', action: () => navigateTo('scholars', true) },
       { id: 'nav-active-scholars', group: 'Navigation', icon: 'user-check', title: 'Active Scholars Roster', desc: 'Currently enrolled grant recipients', action: () => navigateTo('active-scholars', true) },
@@ -983,7 +985,6 @@ export const openCommandPalette = () => {
   } else {
     commands.push(
       { id: 'nav-overview', group: 'Navigation', icon: 'layout-grid', title: 'Student Dashboard', desc: 'Overview, renewal reminders & appointments', action: () => navigateTo('overview', false) },
-      { id: 'nav-scholarships', group: 'Navigation', icon: 'award', title: 'Explore Scholarships', desc: 'Browse and apply for active grants', action: () => navigateTo('scholarships', false) },
       { id: 'nav-profile', group: 'Navigation', icon: 'user', title: 'My Profile & Academic Credentials', desc: 'View academic standing & personal details', action: () => navigateTo('my-profile', false) },
       { id: 'nav-help', group: 'Navigation', icon: 'life-buoy', title: 'Support & Help Center', desc: 'Submit inquiries and track support tickets', action: () => navigateTo('help-center', false) },
       { id: 'nav-notifications', group: 'Navigation', icon: 'bell', title: 'Notification Center', desc: 'View official alerts, deadlines, and schedule reminders', action: () => navigateTo('notifications', false) }
@@ -1006,7 +1007,6 @@ export const openCommandPalette = () => {
     );
   } else {
     commands.push(
-      { id: 'act-my-apps', group: 'Quick Actions', icon: 'award', title: 'Track My Applications', desc: 'Check status and feedback on grant applications', action: () => navigateTo('scholarships', false) },
       { id: 'act-academic-update', group: 'Quick Actions', icon: 'graduation-cap', title: 'Request Year Advancement / Program Change', desc: 'Submit updated COR to coordinator', action: () => openAcademicUpdateRequestModal() },
       { id: 'act-submit-ticket', group: 'Quick Actions', icon: 'message-square-plus', title: 'Submit Support Ticket', desc: 'Send inquiry to scholarship office', action: () => {
         navigateTo('help-center', false);
@@ -1018,21 +1018,6 @@ export const openCommandPalette = () => {
     );
   }
 
-  // Active Scholarship Programs
-  const catalog = getScholarshipCatalog();
-  const programs = catalog.length
-    ? catalog
-    : scholarships.map((s, idx) => ({ id: `demo-${idx}`, title: s[0], category: s[1], amount: s[3] }));
-  programs.forEach(p => {
-    commands.push({
-      id: `prog-${p.id}`,
-      group: 'Scholarships',
-      icon: 'award',
-      title: p.title,
-      desc: `${p.category || 'Scholarship Program'} · ${p.amount ? (typeof p.amount === 'number' ? `₱${p.amount.toLocaleString()}` : p.amount) : 'Financial Grant'}`,
-      action: () => navigateTo('scholarships', isAdmin)
-    });
-  });
 
   // System Controls
   commands.push(

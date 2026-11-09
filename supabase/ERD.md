@@ -33,7 +33,7 @@ erDiagram
 | `application_requirements` | Requirement submission/review status | `application_id`, `requirement_id`, `file_path`, `status` |
 | `announcements` | Admin posts visible to all users | `author_id`, `message`, timestamps |
 | `announcement_reactions` | One like/heart per student and post | `announcement_id`, `user_id`, `reaction` |
-| `help_requests` | Student support concerns | `student_id`, `subject`, `message`, `status` |
+| `help_requests` | Student support concerns and related requests | `student_id`, `source`, `subject`, `message`, `status` |
 | `renewal_schedules` | Renewal date/deadline per school | `school_name`, `deadline_at`, `schedule_at` |
 
 ## Business rules
@@ -46,6 +46,8 @@ erDiagram
 6. Only an admin can manage scholarship programs, requirements, announcements, renewal schedules, or review decisions.
 7. A school can have at most one renewal schedule record.
 8. A user can make one reaction per announcement; changing it replaces the previous reaction.
+9. A scholar roster status is `Active`, `Old scholar`, or `Non-active`; non-active records are excluded from active and new-scholar counts.
+10. The dashboard Pending Review metric counts only pending, unarchived requests whose source is `help-center`.
 
 ## Normalization
 

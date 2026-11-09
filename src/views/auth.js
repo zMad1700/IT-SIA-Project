@@ -290,7 +290,15 @@ export const authView = (mode = 'login') => {
   const app = document.querySelector('#app');
   if (!app) return;
 
-  app.innerHTML = `<main class="auth-shell-modern">
+  app.innerHTML = `<main class="auth-shell-modern ${mode === 'login' ? 'auth-screen-login' : ''}">
+    ${mode === 'login' ? `<section class="auth-login-visual" aria-label="ScholarHub information">
+      <div class="auth-visual-copy">
+        <span class="auth-visual-eyebrow">YOUR SCHOLARSHIP JOURNEY</span>
+        <h2>One place for your<br><em>next chapter.</em></h2>
+        <p>Stay on top of your scholarship, academic records, renewal requirements, and important updates.</p>
+      </div>
+      <div class="auth-visual-bottom">${icon('lock', 14)} Secure access for registered scholars</div>
+    </section>` : ''}
     <div class="auth-glass-container">
       <div class="auth-brand-badge">
         <div class="brand-logo-icon">${icon('graduation-cap', 24)}</div>

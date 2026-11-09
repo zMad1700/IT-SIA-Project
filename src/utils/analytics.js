@@ -76,8 +76,72 @@ export const nextScholarshipDeadline = (catalog = scholarships) => {
   return { name: upcoming.name, days: Math.ceil((upcoming.date - today) / 86400000) };
 };
 
+const normalizedScholarStatus = account => String(account?.scholarStatus || 'Active').trim().toLowerCase();
+
+export const isInactiveScholar = account =>
+  ['non-active', 'inactive'].includes(normalizedScholarStatus(account));
+
+export const isOldScholar = account =>
+  normalizedScholarStatus(account) === 'old scholar';
+
+const isRosterScholar = account =>
+  account.role === 'user' && ['Old scholar', 'New scholar'].includes(account.scholarType);
+
+const CLEARED_NEW_SCHOLAR_IDS_KEY = 'scholarHubClearedNewScholarIds';
+
+const getClearedNewScholarIds = accounts => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CLEARED_NEW_SCHOLAR_IDS_KEY) || 'null');
+    if (saved?.initialized && Array.isArray(saved.ids)) return new Set(saved.ids);
+
+    const ids = accounts
+      .filter(account =>
+        account.role === 'user' &&
+        account.scholarType === 'New scholar' &&
+        normalizedScholarStatus(account) === 'active'
+      )
+      .map(account => String(account.id || account.email || '').toLowerCase())
+      .filter(Boolean);
+
+    localStorage.setItem(CLEARED_NEW_SCHOLAR_IDS_KEY, JSON.stringify({ initialized: true, ids }));
+    return new Set(ids);
+  } catch {
+    return new Set();
+  }
+};
+
+export const getAllScholars = () => getAccounts().filter(isRosterScholar);
+
+export const getActiveScholars = () =>
+  getAccounts().filter(account =>
+    isRosterScholar(account) &&
+    normalizedScholarStatus(account) === 'active' &&
+    !(account.importedFromExcel && account.approvalStatus === 'Approved')
+  );
+
+export const getOldScholars = () =>
+  getAccounts().filter(account => isRosterScholar(account) && isOldScholar(account));
+
+export const getInactiveScholars = () =>
+  getAccounts().filter(account =>
+    account.role === 'user' &&
+    ['Old scholar', 'New scholar'].includes(account.scholarType) &&
+    isInactiveScholar(account)
+  );
+
 export const getScholarsByType = type =>
-  getAccounts().filter(account => account.role === 'user' && account.scholarType === type);
+  type === 'Old scholar'
+    ? getOldScholars()
+    : (() => {
+        const accounts = getAccounts();
+        const clearedIds = type === 'New scholar' ? getClearedNewScholarIds(accounts) : new Set();
+        return accounts.filter(account =>
+          account.role === 'user' &&
+          account.scholarType === type &&
+          normalizedScholarStatus(account) === 'active' &&
+          !clearedIds.has(String(account.id || account.email || '').toLowerCase())
+        );
+      })();
 
 export const getTotalScholars = () =>
-  getScholarsByType('Old scholar').length + getScholarsByType('New scholar').length;
+  getAllScholars().length;

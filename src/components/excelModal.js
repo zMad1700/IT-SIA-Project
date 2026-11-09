@@ -11,7 +11,7 @@ export const excelImportModalMarkup = () => `
         </div>
         <div>
           <h2 id="excel-modal-title" class="modal-title">Import Scholars Spreadsheet</h2>
-          <p class="modal-subtitle">Upload official university renewal records in .xlsx, .xls, or .csv format.</p>
+          <p class="modal-subtitle">Imported student records will wait for your approval in New Scholars.</p>
         </div>
       </div>
       <button class="modal-close-pill" type="button" data-close-excel-modal aria-label="Close">${icon('x', 18)}</button>
@@ -55,7 +55,7 @@ export const excelImportModalMarkup = () => `
             <strong id="preview-filename">CJC-Renewal-1st-sem-2026-27.xlsx</strong>
           </div>
           <div class="preview-stats-row">
-            <span class="stat-badge-pill pill-done" id="preview-valid-count">0 Valid Scholars</span>
+          <span class="stat-badge-pill pill-done" id="preview-valid-count">0 Valid Student Rows</span>
           </div>
         </div>
 

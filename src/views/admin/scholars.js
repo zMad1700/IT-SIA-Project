@@ -2,9 +2,9 @@
 
 import { icon, escapeHtml } from '../../utils/dom.js';
 import { schools } from '../../config/constants.js';
-import { getAccounts } from '../../services/storage.js';
+import { getAccounts, getPendingExcelImports } from '../../services/storage.js';
+import { getTermRoster, getSelectedAcademicTerm, isLatestAcademicTerm, academicTermLabel } from '../../services/academicTerms.js';
 import { accountYearLevel } from '../../services/auth.js';
-import { getScholarsByType, getTotalScholars } from '../../utils/analytics.js';
 import { sidebar, topbar } from '../../components/layout.js';
 import { adminHelpRequestsPage } from './helpRequests.js';
 import { refresh } from '../../events.js';
@@ -19,12 +19,19 @@ export const adminDetail = type => {
   const app = document.querySelector('#app');
   if (!app) return;
 
-  const oldScholars = getScholarsByType('Old scholar');
-  const newScholars = getScholarsByType('New scholar');
+  const termRoster = getTermRoster();
+  const selectedTerm = getSelectedAcademicTerm();
+  const oldScholars = termRoster.filter(account => account.scholarStatus === 'Old scholar');
+  const newScholars = termRoster.filter(account => account.isNewThisTerm && account.scholarStatus === 'Active');
+  const inactiveScholars = termRoster.filter(account => ['Non-active', 'Inactive'].includes(account.scholarStatus));
+  const activeScholars = termRoster.filter(account => account.scholarStatus === 'Active');
+  const pendingImports = type === 'scholars' && isLatestAcademicTerm() ? getPendingExcelImports() : [];
   const info = {
-    applicants: ['Total Scholars', `${getTotalScholars()} verified student scholars`],
-    scholarships: ['Active Old Scholars', `${oldScholars.length} currently enrolled old scholars`],
-    scholars: ['New Scholars', `${newScholars.length} newly admitted scholars`],
+    applicants: ['Total Scholars', `${termRoster.length} verified student scholars`],
+    scholarships: ['Old Scholars', `${oldScholars.length} scholars marked Old scholar`],
+    active: ['Active Scholars', `${activeScholars.length} currently active scholars`],
+    scholars: ['New Scholars', `${newScholars.length} approved new scholars`],
+    inactive: ['Inactive Scholars', `${inactiveScholars.length} scholars who stopped or did not renew`],
     review: ['Pending Review', 'Applications awaiting administrative action']
   }[type] || ['Scholars', 'Scholar records'];
 
@@ -33,23 +40,42 @@ export const adminDetail = type => {
       ? oldScholars
       : type === 'scholars'
         ? newScholars
-        : getAccounts().filter(account => account.role === 'user' && ['Old scholar', 'New scholar'].includes(account.scholarType));
+        : type === 'inactive'
+          ? inactiveScholars
+          : type === 'active'
+            ? activeScholars
+            : termRoster;
 
-  adminDetailAccounts = relevantAccounts;
+  const visibleAccounts = [...relevantAccounts, ...pendingImports];
+  adminDetailAccounts = visibleAccounts;
 
-  const records = relevantAccounts.map(account => [
+  const records = visibleAccounts.map(account => [
     account.lastName || account.name?.split(' ').at(-1) || '—',
     account.firstName || account.name?.split(' ')[0] || '—',
     account.middleName ? `${account.middleName[0]}.` : '—',
-    account.school || 'Not provided',
-    accountYearLevel(account) || 'Not provided',
-    account.course || 'Not provided',
-    account.requirementsStatus || 'Complete',
+    account.school || '',
+    type === 'scholarships'
+      ? 'Graduated'
+      : type === 'active' && ['Graduated', 'Graduating'].includes(accountYearLevel(account))
+        ? '4th Year'
+        : (accountYearLevel(account) === 'Graduating' ? 'Graduated' : accountYearLevel(account)) || '',
+    account.course || '',
+    type === 'scholarships' ? account.graduatedAt || '' : account.requirementsStatus || 'Complete',
     account.scholarStatus || 'Active',
-    account.email
+    account.email,
+    account.approvalStatus === 'Pending'
   ]);
 
-  const currentRouteName = type === 'scholarships' ? 'active-scholars' : 'scholars';
+  const currentRouteName = type === 'scholarships'
+    ? 'active-scholars'
+    : type === 'inactive'
+      ? 'inactive-scholars'
+      : type === 'active'
+        ? 'active-scholar-total'
+      : 'scholars';
+  const yearOptions = type === 'active'
+    ? ['1st Year', '2nd Year', '3rd Year', '4th Year']
+    : ['1st Year', '2nd Year', '3rd Year', '4th Year', 'Graduated'];
 
   app.innerHTML = `<div class="portal admin">
     <div class="sidebar-backdrop"></div>
@@ -64,7 +90,7 @@ export const adminDetail = type => {
               ${icon('arrow-left', 14)} <span>Back to dashboard</span>
             </button>
             <h1 class="hero-page-title">${info[0]}</h1>
-            <p class="hero-page-subtitle">${info[1]}</p>
+            <p class="hero-page-subtitle">${selectedTerm ? `${academicTermLabel(selectedTerm)} · ` : ''}${type === 'scholars' ? `${pendingImports.length} awaiting approval · ${newScholars.length} approved new scholars` : info[1]}</p>
           </div>
           <div class="hero-header-actions">
             <button class="secondary-pill-btn" type="button" data-export-excel title="Export scholars list as Excel spreadsheet">
@@ -89,7 +115,7 @@ export const adminDetail = type => {
           <div class="card-header table-control-bar">
             <div>
               <h2 class="card-title">Student Records</h2>
-              <p class="card-subtitle">Showing ${records.length} registered students.</p>
+              <p class="card-subtitle">Showing ${records.length} students${pendingImports.length ? `, including ${pendingImports.length} awaiting approval` : ''}. ${type === 'scholarships' ? 'Set each scholar’s graduation date directly in the table.' : 'Edit school, year, or course directly in the table.'}</p>
             </div>
             <div class="table-control-actions">
               <div class="table-search-pill">
@@ -106,10 +132,9 @@ export const adminDetail = type => {
           </div>
           <div id="roster-bulk-actions" class="roster-bulk-actions" data-roster-type="${escapeHtml(type)}">
             <label class="roster-select-all"><input id="roster-select-all" type="checkbox"> Select visible</label>
-            <button class="secondary-pill-btn" type="button" data-bulk-requirements="Complete">Mark requirements complete</button>
+            ${type !== 'scholarships' ? '<button class="secondary-pill-btn" type="button" data-bulk-requirements="Complete">Mark requirements complete</button>' : ''}
             <button class="secondary-pill-btn" type="button" data-bulk-status="Active">Mark active</button>
           </div>
-
           <div class="modern-data-table-wrap">
             <div class="table-head-row student-record-head">
               <span><span class="sr-only">Select</span></span>
@@ -119,7 +144,7 @@ export const adminDetail = type => {
               <span>SCHOOL</span>
               <span>YEAR</span>
               <span>COURSE</span>
-              <span>REQUIREMENTS</span>
+              <span>${type === 'scholarships' ? 'GRADUATED ON' : 'REQUIREMENTS'}</span>
               <span>STATUS &amp; ACTIONS</span>
             </div>
             <div class="table-body-rows">
@@ -128,28 +153,42 @@ export const adminDetail = type => {
                   ? records
                       .map(
                         row => `<div class="table-data-row student-record-row" data-account-email="${escapeHtml(row[8])}">
-                          <label class="roster-row-check"><input class="roster-select" type="checkbox" aria-label="Select ${escapeHtml(row[0])}"></label>
+                          <label class="roster-row-check"><input class="roster-select" type="checkbox" aria-label="Select ${escapeHtml(row[0])}" ${row[9] ? 'disabled' : ''}></label>
                           <strong>${escapeHtml(row[0])}</strong>
                           <span>${escapeHtml(row[1])}</span>
                           <span class="text-muted-cell">${escapeHtml(row[2])}</span>
-                          <small class="school-name-cell">${escapeHtml(row[3])}</small>
-                          <span class="text-muted-cell">${escapeHtml(row[4])}</span>
-                          <span class="course-cell">${escapeHtml(row[5])}</span>
+                          <select class="academic-edit-field" data-academic-field="school" aria-label="Change school for ${escapeHtml(row[0])} ${escapeHtml(row[1])}" ${row[9] ? 'disabled' : ''}>
+                            <option value="" disabled ${row[3] ? '' : 'selected'}>Select school</option>
+                            ${row[3] && !schools.includes(row[3]) ? `<option value="${escapeHtml(row[3])}" selected>${escapeHtml(row[3])}</option>` : ''}
+                            ${schools.map(school => `<option value="${escapeHtml(school)}" ${row[3] === school ? 'selected' : ''}>${escapeHtml(school)}</option>`).join('')}
+                          </select>
+                          <select class="academic-edit-field" data-academic-field="yearLevel" aria-label="Change year level for ${escapeHtml(row[0])} ${escapeHtml(row[1])}" ${row[9] ? 'disabled' : ''}>
+                            ${row[4] && !yearOptions.includes(row[4]) ? `<option value="${escapeHtml(row[4])}" selected>${escapeHtml(row[4])}</option>` : ''}
+                            ${yearOptions.map(year => `<option value="${year}" ${row[4] === year ? 'selected' : ''}>${year}</option>`).join('')}
+                          </select>
+                          <input class="academic-edit-field" data-academic-field="course" value="${escapeHtml(row[5])}" placeholder="Course / degree" aria-label="Change course for ${escapeHtml(row[0])} ${escapeHtml(row[1])}" ${row[9] ? 'disabled' : ''}>
                           <div>
-                            <select class="record-select requirement-select ${row[6] === 'Complete' ? 'complete' : 'lacking'}">
-                              <option ${row[6] === 'Complete' ? 'selected' : ''}>Complete</option>
-                              <option ${row[6] === 'Lacking' ? 'selected' : ''}>Lacking</option>
-                            </select>
+                            ${type === 'scholarships'
+                              ? `<input class="academic-edit-field graduation-date-field" data-academic-field="graduatedAt" type="date" value="${escapeHtml(row[6])}" title="Graduation date (month / day / year)" aria-label="Graduation date for ${escapeHtml(row[0])} ${escapeHtml(row[1])}">`
+                              : `<select class="record-select requirement-select ${row[6] === 'Complete' ? 'complete' : 'lacking'}" ${row[9] ? 'disabled' : ''}>
+                                  <option ${row[6] === 'Complete' ? 'selected' : ''}>Complete</option>
+                                  <option ${row[6] === 'Lacking' ? 'selected' : ''}>Lacking</option>
+                                </select>`}
                           </div>
-                          <div class="status-actions-cell">
-                            <select class="record-select status-select ${row[7] === 'Active' ? 'active' : 'non-active'}">
+                          ${row[9] ? `<div class="status-actions-cell excel-approval-actions">
+                            <span class="excel-import-pending">Pending approval</span>
+                            <button class="primary-pill-btn excel-approve-btn" type="button" data-approve-excel-scholar="${escapeHtml(row[8])}">Approve</button>
+                            <button class="secondary-pill-btn excel-reject-btn" type="button" data-reject-excel-scholar="${escapeHtml(row[8])}">Reject</button>
+                          </div>` : `<div class="status-actions-cell">
+                            <select class="record-select status-select ${row[7] === 'Active' ? 'active' : row[7] === 'Old scholar' ? 'old-scholar' : 'non-active'}">
                               <option ${row[7] === 'Active' ? 'selected' : ''}>Active</option>
+                              <option ${row[7] === 'Old scholar' ? 'selected' : ''}>Old scholar</option>
                               <option ${row[7] === 'Non-active' ? 'selected' : ''}>Non-active</option>
                             </select>
-                            <button class="delete-row modern-icon-btn" title="Delete record" aria-label="Delete ${escapeHtml(row[0])}">
-                              ${icon('trash-2', 15)}
+                            <button class="delete-row modern-icon-btn" title="Mark inactive for this semester" aria-label="Mark ${escapeHtml(row[0])} inactive for this semester">
+                              ${icon('user-x', 15)}
                             </button>
-                          </div>
+                          </div>`}
                         </div>`
                       )
                       .join('')
