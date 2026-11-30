@@ -2446,9 +2446,54 @@ body.dark .announcement-item-modern.is-pinned {
   display: none;
 }
 
-.pill-select.non-scholar-selected {
-  color: #ef4444;
-  border-color: rgba(239, 68, 68, 0.65);
+.scholarship-status-options {
+  display: flex;
+  gap: 8px;
+}
+
+.scholarship-choice {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.scholarship-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.scholarship-choice span {
+  display: grid;
+  width: 100%;
+  min-height: 38px;
+  place-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--border, #34445c);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text, #e8eef8);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.scholarship-choice.selected span {
+  border-color: #4f8ee8;
+  background: rgba(59, 130, 246, 0.18);
+  color: #9ec5ff;
+}
+
+.scholarship-choice.non-scholar-choice.selected span {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.14);
+  color: #f87171;
+}
+
+.scholarship-choice:focus-within span {
+  outline: 2px solid #8bb9ff;
+  outline-offset: 2px;
 }
 
 .wide-field {

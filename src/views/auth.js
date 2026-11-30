@@ -108,12 +108,16 @@ export const registerForm = () => `<form class="modern-auth-form register-form-w
       </div>
       <div class="modern-field">
         <label>Scholarship Status</label>
-        <div class="select-pill-wrapper">
-          <select id="scholarship-status" class="pill-select" required>
-            <option value="" disabled selected>Select status...</option>
-            <option value="Scholar">Scholar</option>
-            <option value="Non-Scholar">Non-Scholar</option>
-          </select>
+        <input id="scholarship-status" type="hidden" value="">
+        <div class="scholarship-status-options" role="radiogroup" aria-label="Scholarship status">
+          <label class="scholarship-choice">
+            <input type="radio" name="scholarship-status-choice" value="Scholar" required>
+            <span>Scholar</span>
+          </label>
+          <label class="scholarship-choice non-scholar-choice">
+            <input type="radio" name="scholarship-status-choice" value="Non-Scholar" required>
+            <span>Non-Scholar</span>
+          </label>
         </div>
       </div>
       <div class="modern-field" hidden>

@@ -3024,6 +3024,7 @@ export const bind = () => {
   });
 
   const scholarshipStatusSelect = document.querySelector('#scholarship-status');
+  const scholarshipStatusChoices = [...document.querySelectorAll('[name="scholarship-status-choice"]')];
   const scholarTypeField = document.querySelector('#scholar-type')?.closest('.modern-field');
   const syncScholarshipFields = () => {
     const isScholar = scholarshipStatusSelect?.value === 'Scholar';
@@ -3034,9 +3035,12 @@ export const bind = () => {
       scholarTypeSelect.disabled = !isScholar;
       if (!isScholar) scholarTypeSelect.value = '';
     }
-    scholarshipStatusSelect?.classList.toggle('non-scholar-selected', scholarshipStatusSelect.value === 'Non-Scholar');
+    scholarshipStatusSelect.value = scholarshipStatusChoices.find(choice => choice.checked)?.value || '';
+    scholarshipStatusChoices.forEach(choice => {
+      choice.closest('.scholarship-choice')?.classList.toggle('selected', choice.checked);
+    });
   };
-  scholarshipStatusSelect?.addEventListener('change', syncScholarshipFields);
+  scholarshipStatusChoices.forEach(choice => choice.addEventListener('change', syncScholarshipFields));
   syncScholarshipFields();
 
   document.querySelector('#register-form')?.addEventListener('submit', async event => {
