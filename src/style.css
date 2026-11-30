@@ -10655,21 +10655,21 @@ body.dark .field-label {
 }
 
 .thread-bubble {
-  width: fit-content;
-  max-width: min(94%, 980px);
+  width: 100%;
+  max-width: none;
   padding: 12px 14px;
   border-radius: 12px;
 }
 
 .thread-bubble.student {
-  align-self: flex-start;
+  align-self: stretch;
   color: var(--ink);
   background: var(--card);
   border-color: var(--line);
 }
 
 .thread-bubble.admin {
-  align-self: flex-end;
+  align-self: stretch;
   color: var(--ink);
   background: var(--primary-light);
   border-color: var(--primary-border);
