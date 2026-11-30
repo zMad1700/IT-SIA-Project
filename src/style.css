@@ -10858,3 +10858,20 @@ body.dark .help-category-pill[data-category="General Concern"] { color: #c0cad8;
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Keep the ScholarHub wordmark readable on authentication surfaces. */
+.auth-brand-badge .brand-title {
+  color: #17365d;
+}
+
+.auth-brand-badge .brand-title span {
+  color: #2f68b3;
+}
+
+body.dark .auth-brand-badge .brand-title {
+  color: #f2f6fc;
+}
+
+body.dark .auth-brand-badge .brand-title span {
+  color: #9bc4f4;
+}
