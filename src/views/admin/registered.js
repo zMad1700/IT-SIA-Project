@@ -92,6 +92,13 @@ export const registeredAccountsPage = () => {
                   <option>4th Year</option>
                 </select>
               </div>
+              <div class="select-pill-wrapper">
+                <select id="registered-scholarship-filter" class="pill-select compact-select" aria-label="Filter by scholarship status">
+                  <option value="all">All classifications</option>
+                  <option value="Scholar">Scholars</option>
+                  <option value="Non-Scholar">Non-Scholars</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -112,8 +119,8 @@ export const registeredAccountsPage = () => {
                       .map(
                         account =>
                           `<div class="table-data-row registered-account-row" data-search="${escapeHtml(
-                            `${account.name || ''} ${account.email || ''} ${account.school || ''} ${account.course || ''}`.toLowerCase()
-                          )}" data-scholar-type="${escapeHtml(account.scholarType || '')}" data-school="${escapeHtml(
+                            `${account.name || ''} ${account.email || ''} ${account.school || ''} ${account.course || ''} ${getScholarshipStatus(account)} ${account.scholarType || ''}`.toLowerCase()
+                          )}" data-scholarship-status="${escapeHtml(getScholarshipStatus(account))}" data-scholar-type="${escapeHtml(account.scholarType || '')}" data-school="${escapeHtml(
                             account.school || ''
                           )}" data-year-level="${escapeHtml(accountYearLevel(account))}">
                             <div class="student-user-cell">

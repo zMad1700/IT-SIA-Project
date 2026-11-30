@@ -786,17 +786,20 @@ export const bind = () => {
   const registeredAccountSearch = document.querySelector('#registered-account-search');
   const registeredSchoolFilter = document.querySelector('#registered-school-filter');
   const registeredYearFilter = document.querySelector('#registered-year-filter');
+  const registeredScholarshipFilter = document.querySelector('#registered-scholarship-filter');
 
   const filterRegisteredAccounts = () => {
     const query = registeredAccountSearch?.value.trim().toLowerCase() || '';
     const school = registeredSchoolFilter?.value || 'all';
     const year = registeredYearFilter?.value || 'all';
+    const scholarship = registeredScholarshipFilter?.value || 'all';
     let visible = 0;
     document.querySelectorAll('.registered-account-row').forEach(row => {
       const matchesQuery = !query || row.dataset.search.includes(query);
       const matchesSchool = school === 'all' || row.dataset.school === school;
       const matchesYear = year === 'all' || row.dataset.yearLevel === year;
-      const matches = matchesQuery && matchesSchool && matchesYear;
+      const matchesScholarship = scholarship === 'all' || row.dataset.scholarshipStatus === scholarship;
+      const matches = matchesQuery && matchesSchool && matchesYear && matchesScholarship;
       row.hidden = !matches;
       if (matches) visible++;
     });
@@ -807,6 +810,7 @@ export const bind = () => {
   registeredAccountSearch?.addEventListener('input', filterRegisteredAccounts);
   registeredSchoolFilter?.addEventListener('change', filterRegisteredAccounts);
   registeredYearFilter?.addEventListener('change', filterRegisteredAccounts);
+  registeredScholarshipFilter?.addEventListener('change', filterRegisteredAccounts);
 
   document.querySelectorAll('[data-view-account], [data-view-registered-profile]').forEach(button => {
     button.onclick = () => {
