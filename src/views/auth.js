@@ -7,10 +7,17 @@ import { registrationAssistantMarkup } from '../components/studentAssistant.js';
 
 let currentPage = 'login';
 let authMessage = '';
+let adminLoginMode = false;
 
 export const getCurrentPage = () => currentPage;
 export const setCurrentPage = page => {
   currentPage = page;
+};
+
+export const toggleAdminLoginMode = () => {
+  adminLoginMode = !adminLoginMode;
+  authView('login');
+  document.querySelector('#login-email')?.focus();
 };
 
 export const clearAuthMessage = () => {
@@ -28,10 +35,10 @@ export const showAuthMessage = (message, type = 'error') => {
 export const loginForm = () => `<form class="modern-auth-form" id="login-form">
   ${authMessage}
   <div class="modern-field">
-    <label>Email Address</label>
+      <label>${adminLoginMode ? 'Administrator email address' : 'Student email address'}</label>
     <div class="input-with-icon">
       <span class="field-leading-icon">${icon('mail', 16)}</span>
-      <input id="login-email" class="pill-input icon-padded" type="email" placeholder="student@university.edu" required>
+      <input id="login-email" class="pill-input icon-padded" type="email" placeholder="${adminLoginMode ? 'admin@school.edu' : 'student@university.edu'}" required>
     </div>
   </div>
 
@@ -58,18 +65,6 @@ export const loginForm = () => `<form class="modern-auth-form" id="login-form">
     <span>Sign in to Workspace</span>
     ${icon('arrow-right', 16)}
   </button>
-
-  <div class="demo-accounts-pill-box">
-    <span class="demo-pill-title">Demo Credentials:</span>
-    <div class="demo-chips-row">
-      <button type="button" class="demo-chip-btn" data-fill-demo="admin" title="Click to fill Admin demo credentials">
-        ${icon('shield-check', 13)} <span>Admin</span>
-      </button>
-      <button type="button" class="demo-chip-btn" data-fill-demo="student" title="Click to fill Student demo credentials">
-        ${icon('graduation-cap', 13)} <span>Student</span>
-      </button>
-    </div>
-  </div>
 
   <p class="auth-foot-text">
     Don't have an account? <button type="button" class="auth-text-link" data-view="register">Create student account</button>
@@ -305,8 +300,11 @@ export const forgotForm = () => `<form class="modern-auth-form" id="forgot-form"
 
 export const authView = (mode = 'login') => {
   currentPage = mode;
+  if (mode !== 'login') adminLoginMode = false;
   const copy = {
-    login: ['Welcome to ScholarHub', 'Sign in to access your scholarship workspace and application records.'],
+    login: adminLoginMode
+      ? ['Administrator Sign In', 'Sign in with your administrator account to manage ScholarHub.']
+      : ['Welcome to ScholarHub', 'Sign in to access your scholarship workspace and application records.'],
     register: ['Create Student Account', 'Join verified students accessing partner scholarship programs.'],
     forgot: ['Password Recovery', 'Request a reset ticket for your registered scholarship account.']
   }[mode] || ['Welcome to ScholarHub', 'Sign in to access your scholarship workspace.'];
@@ -337,6 +335,8 @@ export const authView = (mode = 'login') => {
       <div class="auth-form-card">
         ${mode === 'login' ? loginForm() : mode === 'register' ? registerForm() : forgotForm()}
       </div>
+
+      ${mode === 'login' ? `<button class="admin-access-toggle ${adminLoginMode ? 'active' : ''}" type="button" data-admin-access-toggle aria-label="${adminLoginMode ? 'Switch to student sign in' : 'Open administrator sign in'}" aria-pressed="${adminLoginMode}" title="${adminLoginMode ? 'Administrator sign in selected' : 'Administrator sign in'}">${icon('lock', 18)}</button>` : ''}
 
       ${mode === 'register' ? registrationAssistantMarkup() : ''}
 

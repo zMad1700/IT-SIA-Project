@@ -76,7 +76,7 @@ import {
   openApplicationInspectionModal
 } from './components/modals.js';
 import { showToast } from './components/toast.js';
-import { authView, showAuthMessage, clearAuthMessage } from './views/auth.js';
+import { authView, showAuthMessage, clearAuthMessage, toggleAdminLoginMode } from './views/auth.js';
 import { profilePage } from './views/student/profile.js';
 import { studentDashboard } from './views/student/dashboard.js';
 import { scholarshipsPage } from './views/student/scholarships.js';
@@ -371,22 +371,7 @@ export const bind = () => {
     };
   });
 
-  document.querySelectorAll('[data-fill-demo]').forEach(btn => {
-    btn.onclick = () => {
-      const type = btn.dataset.fillDemo;
-      const emailInput = document.querySelector('#login-email');
-      const passInput = document.querySelector('#login-password');
-      if (!emailInput || !passInput) return;
-      if (type === 'admin') {
-        emailInput.value = 'admin@scholarhub.local';
-        passInput.value = 'admin123';
-      } else {
-        emailInput.value = 'student@scholarhub.local';
-        passInput.value = 'student123';
-      }
-      clearAuthMessage();
-    };
-  });
+  document.querySelector('[data-admin-access-toggle]')?.addEventListener('click', toggleAdminLoginMode);
 
   document.querySelectorAll('.theme-toggle').forEach(x => {
     x.onclick = () => setTheme(!document.body.classList.contains('dark'));
