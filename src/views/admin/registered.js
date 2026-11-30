@@ -5,6 +5,7 @@ import { registrationDate } from '../../utils/formatters.js';
 import { schools } from '../../config/constants.js';
 import { getAccounts, saveAccounts } from '../../services/storage.js';
 import { accountYearLevel } from '../../services/auth.js';
+import { getScholarshipStatus } from '../../utils/scholarship.js';
 import { sidebar, topbar } from '../../components/layout.js';
 import { refresh } from '../../events.js';
 
@@ -100,7 +101,7 @@ export const registeredAccountsPage = () => {
                 ? `<div class="table-head-row registered-account-head">
                     <span>STUDENT</span>
                     <span>EMAIL ADDRESS</span>
-                    <span>SCHOLAR TYPE</span>
+                    <span>SCHOLARSHIP STATUS / TYPE</span>
                     <span>SCHOOL &amp; COURSE</span>
                     <span>YEAR</span>
                     <span>REGISTERED DATE</span>
@@ -123,8 +124,8 @@ export const registeredAccountsPage = () => {
                             </div>
                             <span class="email-cell">${escapeHtml(account.email)}</span>
                             <div>
-                              <span class="status-pill ${account.scholarType === 'Old scholar' ? 'status-pill-done' : 'status-pill-info'}">
-                                ${escapeHtml(account.scholarType || 'Not specified')}
+                              <span class="status-pill ${getScholarshipStatus(account) === 'Non-Scholar' ? 'status-pill-danger' : account.scholarType === 'Old scholar' ? 'status-pill-done' : 'status-pill-info'}">
+                                ${getScholarshipStatus(account) === 'Non-Scholar' ? 'Non-Scholar' : escapeHtml(account.scholarType || 'Scholar')}
                               </span>
                             </div>
                             <div class="school-course-cell">
@@ -137,7 +138,7 @@ export const registeredAccountsPage = () => {
                               <button type="button" class="table-edit-btn" data-view-registered-profile="${escapeHtml(account.email)}" title="View complete profile">
                                 ${icon('eye', 13)} Profile
                               </button>
-                              ${!['Active', 'Old scholar'].includes(account.scholarStatus || 'Active') ? `
+                              ${getScholarshipStatus(account) === 'Non-Scholar' || !['Active', 'Old scholar'].includes(account.scholarStatus || 'Active') ? `
                                 <button type="button" class="primary-pill-btn" data-enroll-as-scholar="${escapeHtml(account.email)}" style="padding:4px 9px;font-size:11px;" title="Enroll into active scholar roster">
                                   ${icon('award', 12)} Enroll
                                 </button>
