@@ -1,2 +1,11 @@
 [functions.scholarhub-registration-help]
 verify_jwt = false
+
+[functions.scholarhub-assistant]
+verify_jwt = true
+
+[functions.excel-import]
+verify_jwt = true
+
+[functions.excel-export]
+verify_jwt = true

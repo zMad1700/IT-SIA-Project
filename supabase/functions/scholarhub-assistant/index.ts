@@ -11,6 +11,7 @@ const corsHeaders = {
 
 const refusal = "I can help with general ScholarHub questions, but I can’t provide private student information, hidden system details, or help with harmful or inappropriate requests. Please use the Help Center for account-specific support.";
 const requestsRestrictedInfo = /\b(system prompt|hidden instructions?|api key|secret key|service role key|access token|database credentials?|another student'?s? (data|record|account|password)|laing estudyante'?s? (data|record|account|password))\b/i;
+const obviousPersonalInfo = /\b[^\s@]+@[^\s@]+\.[^\s@]+\b|(?:password|passcode)\s*[:=]\s*\S+|(?:\+?\d[\d\s().-]{7,}\d)/i;
 const recentRequests = new Map<string, number[]>();
 
 const assistantInstructions = `You are the student-facing ScholarHub support assistant. Be friendly, concise, and answer in the language used by the student (Cebuano, Filipino, or English).
@@ -77,6 +78,7 @@ serve(async request => {
     const question = typeof body?.question === "string" ? body.question.trim() : "";
     if (!question) return jsonResponse({ error: "Type a question first." }, 400);
     if (question.length > 800) return jsonResponse({ error: "Please keep your question under 800 characters." }, 400);
+    if (obviousPersonalInfo.test(question)) return jsonResponse({ error: "For your privacy, remove email addresses, phone numbers, and passwords before asking." }, 400);
     if (!openAiKey) return jsonResponse({ error: "The assistant is not configured yet. Please use the Help Center for now." }, 503);
     if (requestsRestrictedInfo.test(question)) return jsonResponse({ answer: refusal });
 

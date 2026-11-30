@@ -41,7 +41,7 @@ export const renderRoute = async (route = 'overview') => {
   if (supabase) {
     account = await loadCloudSession();
   }
-  if (!account && session) {
+  if (!supabase && import.meta.env.DEV && !account && session) {
     account =
       session?.email === ADMIN.email && session?.role === 'admin'
         ? ADMIN

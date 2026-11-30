@@ -132,8 +132,9 @@ export const registeredAccountsPage = () => {
                             <span class="email-cell">${escapeHtml(account.email)}</span>
                             <div>
                               <span class="status-pill ${getScholarshipStatus(account) === 'Non-Scholar' ? 'status-pill-danger' : account.scholarType === 'Old scholar' ? 'status-pill-done' : 'status-pill-info'}">
-                                ${getScholarshipStatus(account) === 'Non-Scholar' ? 'Non-Scholar' : escapeHtml(account.scholarType || 'Scholar')}
+                                ${getScholarshipStatus(account) === 'Non-Scholar' ? 'Non-Scholar' : `${escapeHtml(account.scholarType || 'Scholar')} · ${escapeHtml(account.scholarStatus || 'Active')}`}
                               </span>
+                              ${account.requestedScholarshipStatus ? `<small class="date-cell" style="display:block;margin-top:4px;">Requested: ${escapeHtml(account.requestedScholarshipStatus)}${account.requestedScholarType ? ` · ${escapeHtml(account.requestedScholarType)}` : ''}</small>` : ''}
                             </div>
                             <div class="school-course-cell">
                               <strong>${escapeHtml(account.school || 'Not provided')}</strong>
@@ -145,13 +146,14 @@ export const registeredAccountsPage = () => {
                               <button type="button" class="table-edit-btn" data-view-registered-profile="${escapeHtml(account.email)}" title="View complete profile">
                                 ${icon('eye', 13)} Profile
                               </button>
-                              ${getScholarshipStatus(account) === 'Non-Scholar' || !['Active', 'Old scholar'].includes(account.scholarStatus || 'Active') ? `
-                                <button type="button" class="primary-pill-btn" data-enroll-as-scholar="${escapeHtml(account.email)}" style="padding:4px 9px;font-size:11px;" title="Enroll into active scholar roster">
-                                  ${icon('award', 12)} Enroll
-                                </button>
-                              ` : `
-                                <span class="status-pill status-pill-done" style="font-size:10.5px;padding:3px 7px;">Enrolled</span>
-                              `}
+                              <select class="pill-select compact-select" data-registered-classification="${escapeHtml(account.email)}" aria-label="Scholar classification for ${escapeHtml(displayName(account))}">
+                                <option value="non-scholar" ${getScholarshipStatus(account) === 'Non-Scholar' ? 'selected' : ''}>Non-Scholar</option>
+                                <option value="new-scholar" ${getScholarshipStatus(account) === 'Scholar' && account.scholarType === 'New scholar' && account.scholarStatus === 'Active' ? 'selected' : ''}>New Scholar</option>
+                                <option value="old-scholar" ${account.scholarStatus === 'Old scholar' || account.scholarType === 'Old scholar' ? 'selected' : ''}>Old Scholar</option>
+                                <option value="active-scholar" ${getScholarshipStatus(account) === 'Scholar' && account.scholarStatus === 'Active' && account.scholarType !== 'New scholar' ? 'selected' : ''}>Active Scholar</option>
+                                <option value="inactive-scholar" ${getScholarshipStatus(account) === 'Scholar' && account.scholarStatus === 'Non-active' ? 'selected' : ''}>Inactive</option>
+                              </select>
+                              <button type="button" class="primary-pill-btn" data-save-registered-classification="${escapeHtml(account.email)}" style="padding:4px 9px;font-size:11px;">Save</button>
                               <button type="button" class="delete-row modern-icon-btn" data-delete-registered-user="${escapeHtml(account.email)}" title="Delete account" style="color:var(--danger,#ef4444);padding:4px 6px;">
                                 ${icon('trash-2', 14)}
                               </button>

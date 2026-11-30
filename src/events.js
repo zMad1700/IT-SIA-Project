@@ -1046,50 +1046,49 @@ export const bind = () => {
     };
   });
 
-  document.querySelectorAll('[data-enroll-as-scholar]').forEach(button => {
+  document.querySelectorAll('[data-save-registered-classification]').forEach(button => {
     button.onclick = () => {
-      const email = button.dataset.enrollAsScholar;
+      const email = button.dataset.saveRegisteredClassification;
       const account = getAccounts().find(item => item.email === email);
       if (!account) return showToast('Account record not found.', 'error');
       const studentName = account.name || `${account.firstName || ''} ${account.lastName || ''}`.trim() || email;
-
-      openConfirmModal({
-        title: 'Enroll into Scholar Roster',
-        message: `Enroll ${studentName} into the official active scholar roster?`,
-        details: 'The student will be assigned "Active" scholar status with type "New scholar" and notified.',
-        confirmText: 'Enroll Scholar',
-        type: 'info',
-        onConfirm: async () => {
-          if (cloudReady() && account.id) {
-            const { error } = await supabase
-              .from('profiles')
-              .update({ scholarship_status: 'Scholar', scholar_status: 'Active', scholar_type: account.scholarType || 'New scholar' })
-              .eq('id', account.id);
-            if (error) return showToast(`Could not enroll scholar: ${error.message}`, 'error');
+      const selection = document.querySelector(`[data-registered-classification="${CSS.escape(email)}"]`)?.value;
+      const classifications = {
+        'non-scholar': { scholarship_status: 'Non-Scholar', scholar_type: null, scholar_status: 'Non-active' },
+        'new-scholar': { scholarship_status: 'Scholar', scholar_type: 'New scholar', scholar_status: 'Active' },
+        'old-scholar': { scholarship_status: 'Scholar', scholar_type: 'Old scholar', scholar_status: 'Old scholar' },
+        'active-scholar': { scholarship_status: 'Scholar', scholar_type: account.scholarType || 'New scholar', scholar_status: 'Active' },
+        'inactive-scholar': { scholarship_status: 'Scholar', scholar_type: account.scholarType || 'New scholar', scholar_status: 'Non-active' }
+      };
+      const cloudChanges = classifications[selection];
+      if (!cloudChanges) return showToast('Choose a valid scholar classification.', 'warning');
+      button.disabled = true;
+      const saveClassification = async () => {
+        if (cloudReady() && account.id) {
+          const { error } = await supabase.from('profiles').update(cloudChanges).eq('id', account.id);
+          if (error) {
+            button.disabled = false;
+            return showToast(`Could not update classification: ${error.message}`, 'error');
           }
-          const updatedAccounts = getAccounts().map(item => {
-            if (item.email === email) {
-              return {
-                ...item,
-                scholarshipStatus: 'Scholar',
-                scholarStatus: 'Active',
-                scholarType: item.scholarType || 'New scholar',
-                requirementsStatus: item.requirementsStatus || 'Complete'
-              };
-            }
-            return item;
-          });
-          saveAccounts(updatedAccounts);
-          addNotification({
-            type: 'status',
-            title: 'Scholar Roster Enrollment',
-            message: 'Congratulations! Your account has been officially enrolled into the active scholarship roster.',
-            targetUser: email,
-            priority: 'high'
-          });
-          showToast(`${studentName} enrolled into active scholar roster.`, 'success');
-          registeredAccountsPage();
         }
+        const localChanges = {
+          scholarshipStatus: cloudChanges.scholarship_status,
+          scholarType: cloudChanges.scholar_type,
+          scholarStatus: cloudChanges.scholar_status,
+          requirementsStatus: cloudChanges.scholarship_status === 'Scholar' ? account.requirementsStatus || 'Complete' : account.requirementsStatus
+        };
+        saveAccounts(getAccounts().map(item => item.email === email ? { ...item, ...localChanges } : item));
+        if (cloudChanges.scholarship_status === 'Scholar') addNotification({
+          type: 'status', title: 'Scholarship Status Updated',
+          message: `Your account classification was updated to ${selection.replace('-', ' ')}.`,
+          targetUser: email, priority: 'high'
+        });
+        showToast(`${studentName} classification updated.`, 'success');
+        registeredAccountsPage();
+      };
+      saveClassification().catch(error => {
+        button.disabled = false;
+        showToast(`Could not update classification: ${error.message}`, 'error');
       });
     };
   });
@@ -3181,7 +3180,7 @@ export const bind = () => {
     };
 
     await withLoading(btn, async () => {
-      // 1. Try Supabase Auth first if Supabase is connected
+      // When cloud auth is configured, never fall back to browser-stored credentials.
       if (supabase) {
         try {
           const { data, error } = await supabase.auth.signInWithPassword({ email: loginId, password });
@@ -3191,25 +3190,23 @@ export const bind = () => {
               initializeUserRealtime(account);
               return navigateTo('overview', true);
             }
-          } else if (error && error.message !== 'Invalid login credentials') {
-            if (error.message.includes('confirm')) {
-              return showAuthMessage(error.message);
-            }
+            await supabase.auth.signOut();
+            return showAuthMessage('Could not load your account. Please try again or contact the administrator.');
           }
+          if (error) return showAuthMessage(error.message.includes('confirm') ? error.message : 'Incorrect email or password. Please try again.');
         } catch (err) {
-          if (err.message === 'Failed to fetch') {
-            console.warn('Supabase connection failed, checking local credentials:', err.message);
-          }
+          console.error('Supabase sign-in failed:', err);
+          return showAuthMessage('The sign-in service is unavailable. Please try again later.');
         }
       }
 
-      // 2. Fallback: Demo / Offline Admin Credentials
+      // Local demo authentication is restricted to the development server.
+      if (!import.meta.env.DEV) return showAuthMessage('Sign-in is unavailable until Supabase is configured.');
+
+      // 2. Development-only demo admin credentials
       if (loginId === ADMIN.email.toLowerCase()) {
         const inputHash = await hashPassword(password);
-        if (inputHash === ADMIN_PASSWORD_HASH || password === 'admin123') {
-          if (supabase) {
-            try { await supabase.auth.signOut(); } catch {}
-          }
+        if (ADMIN_PASSWORD_HASH && inputHash === ADMIN_PASSWORD_HASH) {
           persistSession(ADMIN);
           initializeUserRealtime(ADMIN);
           return navigateTo('overview', true);

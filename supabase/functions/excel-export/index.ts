@@ -20,19 +20,32 @@ serve(async (req: any) => {
   }
 
   try {
+    if (req.method !== "GET") return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const authorization = req.headers.get("authorization");
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    if (!authorization?.startsWith("Bearer ") || !supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
+      return new Response(JSON.stringify({ error: "Administrator sign-in is required" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, { global: { headers: { Authorization: authorization } } });
+    const { data: { user }, error: authError } = await userClient.auth.getUser();
+    if (authError || !user) return new Response(JSON.stringify({ error: "Administrator sign-in is required" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const { data: profile } = await userClient.from("profiles").select("role").eq("id", user.id).single();
+    if (profile?.role !== "admin") return new Response(JSON.stringify({ error: "Administrator access is required" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
     const url = new URL(req.url);
     const school = url.searchParams.get("school");
     const scholarType = url.searchParams.get("scholar_type");
     const status = url.searchParams.get("status");
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     let query = supabase
       .from('profiles')
-      .select('id, name, first_name, middle_name, last_name, school, course, year_level, scholar_type, requirements_status, scholar_status, email, phone, municipality, barangay, registered_at')
-      .eq('role', 'user');
+      .select('id, name, first_name, middle_name, last_name, school, course, year_level, scholar_type, requirements_status, scholar_status, email, phone, municipality, barangay, created_at')
+      .eq('role', 'user')
+      .eq('scholarship_status', 'Scholar');
 
     if (school && school !== 'all') query = query.eq('school', school);
     if (scholarType && scholarType !== 'all') query = query.eq('scholar_type', scholarType);
@@ -62,7 +75,8 @@ serve(async (req: any) => {
       "Email Address": s.email || '',
       "Contact Number": s.phone || '',
       "Barangay": s.barangay || '',
-      "Municipality": s.municipality || ''
+      "Municipality": s.municipality || '',
+      "Registered Date": s.created_at ? new Date(s.created_at).toISOString().slice(0, 10) : ''
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(exportRows);
@@ -82,7 +96,8 @@ serve(async (req: any) => {
       { wch: 30 }, // Email
       { wch: 16 }, // Contact
       { wch: 20 }, // Barangay
-      { wch: 18 }  // Municipality
+      { wch: 18 }, // Municipality
+      { wch: 14 }  // Registered Date
     ];
 
     const workbook = XLSX.utils.book_new();

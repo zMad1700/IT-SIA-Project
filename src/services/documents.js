@@ -72,7 +72,7 @@ export const uploadRenewalDocument = async ({
       .upload(storagePath, file, { upsert: true });
 
     if (uploadError) {
-      console.warn('Supabase storage upload error, falling back to local storage:', uploadError.message);
+      throw new Error(`Could not upload document to Supabase: ${uploadError.message}`);
     } else {
       // Keep the private bucket path; admins receive a short-lived signed URL when inspecting it.
       fileUrl = storagePath;
@@ -88,14 +88,14 @@ export const uploadRenewalDocument = async ({
           file_name: fileName,
           file_size: fileSize,
           status: 'Pending',
-          reviewer_notes: null,
           submitted_at: submittedAt
         }, { onConflict: 'student_id,document_type,academic_year,semester' })
         .select()
         .single();
 
       if (insertError) {
-        console.warn('Supabase renewal_documents table error:', insertError.message);
+        await supabase.storage.from('renewal-documents').remove([storagePath]);
+        throw new Error(`Could not save document submission: ${insertError.message}`);
       } else if (insertData) {
         cloudDocId = insertData.id;
       }
@@ -350,10 +350,11 @@ export const reviewRenewalDocument = async ({
 
     // Sync cloud profile if active
     if (cloudReady() && student.id) {
-      await supabase
+      const { error } = await supabase
         .from('profiles')
         .update({ requirements_status: newRequirementsStatus })
         .eq('id', student.id);
+      if (error) throw new Error(`Document was reviewed, but the requirements summary could not be updated: ${error.message}`);
     }
   }
 
@@ -395,7 +396,8 @@ export const deleteRenewalDocument = async ({ docId, user }) => {
 
   // Cloud deletion
   if (cloudReady() && typeof docId === 'number') {
-    await supabase.from('renewal_documents').delete().eq('id', docId);
+    const { error } = await supabase.from('renewal_documents').delete().eq('id', docId);
+    if (error) throw new Error(`Could not delete cloud document: ${error.message}`);
   }
 
   // Local storage purge

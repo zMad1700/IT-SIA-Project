@@ -53,8 +53,16 @@ serve(async (req: any) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+    const authorization = req.headers.get("authorization");
+    if (!authorization?.startsWith("Bearer ") || !supabaseUrl || !supabaseAnonKey) {
+      return new Response(JSON.stringify({ error: "Administrator sign-in is required" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, { global: { headers: { Authorization: authorization } } });
+    const { data: { user }, error: authError } = await userClient.auth.getUser();
+    if (authError || !user) return new Response(JSON.stringify({ error: "Administrator sign-in is required" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const { data: profile } = await userClient.from("profiles").select("role").eq("id", user.id).single();
+    if (profile?.role !== "admin") return new Response(JSON.stringify({ error: "Administrator access is required" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
     const contentType = req.headers.get("content-type") || "";
     let fileBuffer: ArrayBuffer;
@@ -79,6 +87,9 @@ serve(async (req: any) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
+    if (fileBuffer.byteLength > 10 * 1024 * 1024) {
+      return new Response(JSON.stringify({ error: "Excel file must be 10 MB or smaller" }), { status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     // Parse workbook
     const workbook = XLSX.read(new Uint8Array(fileBuffer), { type: "array" });
@@ -91,6 +102,9 @@ serve(async (req: any) => {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
+    }
+    if (rawData.length > 1001) {
+      return new Response(JSON.stringify({ error: "Excel file may contain at most 1,000 student rows" }), { status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     const headerRow = (rawData[0] || []).map((h: any) => String(h || '').trim().toLowerCase());
@@ -168,25 +182,7 @@ serve(async (req: any) => {
       });
     }
 
-    // Upsert into Supabase database if configured
-    if (supabaseUrl && supabaseServiceKey) {
-      const { data, error } = await supabase
-        .from('profiles')
-        .upsert(scholarsToInsert, { onConflict: 'email' })
-        .select();
-
-      if (error) {
-        return new Response(JSON.stringify({
-          success: false,
-          error: error.message,
-          parsedCount: scholarsToInsert.length
-        }), {
-          status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" }
-        });
-      }
-    }
-
+    // Parsing only: the admin review workflow controls when roster records are saved.
     return new Response(JSON.stringify({
       success: true,
       count: scholarsToInsert.length,

@@ -30,8 +30,8 @@ export const profileFields = account => ({
   year_level: accountYearLevel(account),
   course: account.course,
   graduated_at: account.graduatedAt || null,
-  scholarship_status: account.scholarshipStatus || (account.scholarType ? 'Scholar' : 'Non-Scholar'),
-  scholar_type: account.scholarType,
+  requested_scholarship_status: account.scholarshipStatus || (account.scholarType ? 'Scholar' : 'Non-Scholar'),
+  requested_scholar_type: account.scholarType,
   role: account.role,
   photo: account.photo,
   bio: account.bio,
@@ -39,6 +39,17 @@ export const profileFields = account => ({
   scholar_status: account.scholarStatus,
   added_by_admin: account.addedByAdmin
 });
+
+const editableProfileFields = changes => {
+  const fields = {
+    name: 'name', phone: 'phone', sex: 'sex', birthDate: 'birth_date',
+    purok: 'purok', barangay: 'barangay', municipality: 'municipality',
+    photo: 'photo', bio: 'bio'
+  };
+  return Object.fromEntries(Object.entries(fields)
+    .filter(([key]) => Object.hasOwn(changes, key))
+    .map(([key, column]) => [column, changes[key]]));
+};
 
 export const accountFromProfile = profile => ({
   id: profile.id,
@@ -60,6 +71,8 @@ export const accountFromProfile = profile => ({
   graduatedAt: profile.graduated_at || '',
   scholarshipStatus: profile.scholarship_status || (profile.scholar_type ? 'Scholar' : 'Non-Scholar'),
   scholarType: profile.scholar_type,
+  requestedScholarshipStatus: profile.requested_scholarship_status,
+  requestedScholarType: profile.requested_scholar_type,
   role: profile.role,
   photo: profile.photo,
   bio: profile.bio,
@@ -112,8 +125,9 @@ export const updateCurrentUser = changes => {
   if (user.email !== ADMIN.email) {
     saveAccounts(getAccounts().map(account => (account.email === previousUser?.email ? { ...account, ...changes } : account)));
   }
-  if (supabase && user.id) {
-    supabase.from('profiles').update(profileFields(user)).eq('id', user.id).then(({ error }) => {
+  const cloudChanges = editableProfileFields(changes);
+  if (supabase && user.id && Object.keys(cloudChanges).length) {
+    supabase.from('profiles').update(cloudChanges).eq('id', user.id).then(({ error }) => {
       if (error) console.error('Could not sync profile:', error.message);
     });
   }
@@ -121,13 +135,12 @@ export const updateCurrentUser = changes => {
 };
 
 export const loadCloudSession = async (remember = true) => {
-  const localUser = getCurrentUser();
-  if (!supabase) return localUser;
+  if (!supabase) return getCurrentUser();
   try {
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return localUser;
+    if (!session) return null;
     const { data: profile, error } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
-    if (error || !profile) return localUser;
+    if (error || !profile) return null;
     const account = accountFromProfile(profile);
     if (remember) {
       localStorage.setItem('scholarHubCurrentUser', JSON.stringify(account));
@@ -145,7 +158,7 @@ export const loadCloudSession = async (remember = true) => {
     }
     return account;
   } catch (err) {
-    console.warn('loadCloudSession fallback to local session:', err);
-    return localUser;
+    console.warn('Could not load authenticated cloud session:', err);
+    return null;
   }
 };
