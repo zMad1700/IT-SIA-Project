@@ -10595,3 +10595,266 @@ body.dark .field-label {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Support inbox: clear hierarchy, readable message contrast, and compact actions. */
+.help-request-list {
+  gap: 16px;
+}
+
+.help-ticket-card.admin-ticket-card {
+  gap: 15px;
+  padding: 22px;
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgba(21, 39, 62, 0.04);
+}
+
+.help-ticket-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.help-ticket-header .student-user-cell {
+  min-width: 0;
+}
+
+.help-ticket-meta {
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+
+.help-ticket-meta .date-cell {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.help-ticket-meta .help-status-select {
+  min-width: 112px;
+}
+
+.help-ticket-title-row {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.help-ticket-subject {
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ticket-conversation-thread {
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card-subtle);
+}
+
+.thread-bubble {
+  width: fit-content;
+  max-width: min(94%, 980px);
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+
+.thread-bubble.student {
+  align-self: flex-start;
+  color: var(--ink);
+  background: var(--card);
+  border-color: var(--line);
+}
+
+.thread-bubble.admin {
+  align-self: flex-end;
+  color: var(--ink);
+  background: var(--primary-light);
+  border-color: var(--primary-border);
+}
+
+.thread-bubble-header {
+  margin-bottom: 7px;
+}
+
+.thread-bubble-header strong {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.thread-bubble-header small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.thread-bubble-text {
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.coordinator-internal-notes-card {
+  display: grid;
+  gap: 10px;
+  padding: 13px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 11px;
+  background: var(--card-subtle);
+}
+
+.coordinator-notes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.coordinator-notes-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.coordinator-notes-saved {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  font-size: 10px;
+}
+
+.coordinator-notes-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+}
+
+.coordinator-notes-input {
+  min-width: 0;
+  min-height: 40px;
+  font-size: 12px;
+}
+
+.coordinator-notes-save {
+  min-height: 40px;
+  white-space: nowrap;
+}
+
+.help-reply-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 0;
+}
+
+.help-reply-label {
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.help-reply-input {
+  min-height: 82px;
+  max-height: 220px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.help-ticket-actions {
+  justify-content: flex-end;
+  align-items: center;
+  gap: 9px;
+}
+
+body.dark .help-ticket-card.admin-ticket-card {
+  background: #182538;
+  border-color: #2b3a50;
+}
+
+body.dark .help-ticket-title-row {
+  border-top-color: #2b3a50;
+}
+
+body.dark .ticket-conversation-thread {
+  background: #111e2f;
+  border-color: #34465e;
+}
+
+body.dark .thread-bubble.student {
+  color: #e4ebf5;
+  background: #1d2b40;
+  border-color: #354960;
+}
+
+body.dark .thread-bubble.admin {
+  color: #e6effb;
+  background: #243b5b;
+  border-color: #3a587b;
+}
+
+body.dark .thread-bubble-header strong,
+body.dark .thread-bubble-text {
+  color: #dce5f0;
+}
+
+body.dark .thread-bubble-header small,
+body.dark .help-ticket-meta .date-cell {
+  color: #a9b8cb;
+}
+
+body.dark .coordinator-internal-notes-card {
+  background: #1d2b40;
+  border-color: #3a4c64;
+}
+
+body.dark .coordinator-notes-label,
+body.dark .help-reply-label {
+  color: #dce5f0;
+}
+
+body.dark .help-category-pill[data-category="Renewal Inquiry"] { color: #f1c66f; }
+body.dark .help-category-pill[data-category="Document Verification"] { color: #b8b2ff; }
+body.dark .help-category-pill[data-category="Disbursement Concern"] { color: #86d6b4; }
+body.dark .help-category-pill[data-category="Account / Profile Issue"] { color: #f0a2a2; }
+body.dark .help-category-pill[data-category="General Concern"] { color: #c0cad8; }
+
+@media (max-width: 760px) {
+  .help-ticket-card.admin-ticket-card {
+    padding: 16px;
+  }
+
+  .help-ticket-header {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .help-ticket-meta {
+    justify-content: flex-start;
+  }
+
+  .thread-bubble {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .coordinator-notes-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .coordinator-notes-save,
+  .help-ticket-actions > button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .help-ticket-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

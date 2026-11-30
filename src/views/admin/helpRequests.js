@@ -124,24 +124,25 @@ export const adminHelpRequestsPage = () => {
                         </div>
 
                         <!-- Internal Coordinator Notes -->
-                        <div class="coordinator-internal-notes-card" style="margin-bottom:12px;padding:10px 14px;background:var(--card-subtle);border:1px dashed var(--border);border-radius:var(--radius-sm);">
-                          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-                            <span style="font-size:11.5px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:5px;">
+                        <div class="coordinator-internal-notes-card">
+                          <div class="coordinator-notes-header">
+                            <span class="coordinator-notes-label">
                               ${icon('file-text', 13)} Internal Evaluation Note (Private to Coordinators)
                             </span>
-                            ${request.internalNotes ? `<span class="status-pill status-pill-info" style="font-size:10px;padding:1px 6px;">Saved</span>` : ''}
+                            ${request.internalNotes ? `<span class="status-pill status-pill-info coordinator-notes-saved">Saved</span>` : ''}
                           </div>
-                          <div style="display:flex;gap:8px;">
-                            <input type="text" class="pill-input" id="internal-notes-${request.id}" value="${escapeHtml(request.internalNotes || '')}" placeholder="Record internal evaluation notes or coordinator instructions..." style="font-size:12px;padding:6px 12px;flex:1;">
-                            <button type="button" class="secondary-pill-btn" data-save-internal-note="${escapeHtml(request.id)}" style="padding:6px 12px;font-size:11.5px;">
+                          <div class="coordinator-notes-controls">
+                            <input type="text" class="pill-input coordinator-notes-input" id="internal-notes-${request.id}" value="${escapeHtml(request.internalNotes || '')}" placeholder="Record internal notes for coordinators...">
+                            <button type="button" class="secondary-pill-btn coordinator-notes-save" data-save-internal-note="${escapeHtml(request.id)}">
                               ${icon('save', 12)} Save Note
                             </button>
                           </div>
                         </div>
 
                         <!-- Admin Reply Form -->
-                        <form class="help-reply-form" data-help-reply-form="${escapeHtml(request.id)}">
-                          <textarea class="pill-textarea help-reply-input" maxlength="2000" placeholder="Type a response to ${escapeHtml(request.userName)}..." required></textarea>
+                        <form class="help-reply-form" data-help-reply-form="${escapeHtml(request.id)}" novalidate>
+                          <label class="help-reply-label" for="help-reply-${escapeHtml(request.id)}">Reply to ${escapeHtml(request.userName)}</label>
+                          <textarea id="help-reply-${escapeHtml(request.id)}" class="pill-textarea help-reply-input" maxlength="2000" placeholder="Write a clear response for the student..." required></textarea>
                           <div class="help-ticket-actions">
                             <button class="primary-pill-btn" type="submit">
                               ${icon('send', 15)}
