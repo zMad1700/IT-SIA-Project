@@ -10228,3 +10228,333 @@ textarea {
     height: 32px;
   }
 }
+
+/* ======================================================================
+   ScholarHub system-wide alignment pass
+   Shared spacing and component rules for admin, student, and auth screens.
+   ====================================================================== */
+
+:root {
+  --page-gutter: clamp(18px, 2.4vw, 36px);
+  --section-gap: 20px;
+  --control-height: 42px;
+  --radius-control: 10px;
+  --radius-surface: 15px;
+}
+
+body {
+  line-height: 1.55;
+}
+
+.portal {
+  min-height: 100dvh;
+}
+
+.portal > .main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.content {
+  width: min(100%, 1560px);
+  padding: clamp(22px, 2.5vw, 38px) var(--page-gutter) 48px;
+}
+
+.dashboard-hero-header {
+  align-items: flex-end;
+  gap: 20px 28px;
+  margin-bottom: 22px;
+  padding-bottom: 19px;
+}
+
+.hero-header-text {
+  min-width: 0;
+  flex: 1 1 360px;
+}
+
+.hero-page-title {
+  font-size: clamp(25px, 2.1vw, 32px);
+  line-height: 1.22;
+  letter-spacing: -0.9px;
+}
+
+.hero-page-subtitle {
+  max-width: 70ch;
+  line-height: 1.6;
+}
+
+.hero-header-actions {
+  justify-content: flex-end;
+  flex: 0 1 auto;
+  gap: 8px;
+}
+
+.modern-card,
+.modern-stat-card {
+  border-radius: var(--radius-surface);
+}
+
+.modern-card {
+  padding: clamp(18px, 1.7vw, 24px);
+}
+
+.stats-grid-modern,
+.dashboard-visuals-grid,
+.student-kpi-grid,
+.checklist-grid,
+.scholarship-cards-grid {
+  align-items: stretch;
+  gap: var(--section-gap);
+}
+
+.stats-grid-modern > *,
+.dashboard-visuals-grid > *,
+.student-kpi-grid > *,
+.checklist-grid > *,
+.scholarship-cards-grid > * {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.dashboard-stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dashboard-visuals-grid {
+  grid-template-columns: minmax(0, 1.45fr) repeat(2, minmax(230px, 1fr));
+}
+
+.student-kpi-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.scholarship-cards-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+
+.card-header {
+  align-items: center;
+  gap: 14px 20px;
+}
+
+.card-header > :first-child,
+.card-header > div:first-child {
+  min-width: 0;
+}
+
+.card-title {
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.card-subtitle {
+  margin-top: 3px;
+  line-height: 1.55;
+}
+
+.table-control-bar {
+  align-items: flex-end;
+  gap: 16px 22px;
+}
+
+.table-control-actions {
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.table-search-pill,
+.table-control-actions .select-pill-wrapper {
+  min-width: 150px;
+}
+
+.table-search-pill {
+  min-height: var(--control-height);
+}
+
+.modern-data-table-wrap {
+  border-radius: 12px;
+}
+
+.table-head-row,
+.table-data-row {
+  align-items: center;
+}
+
+.table-head-row > *,
+.table-data-row > * {
+  min-width: 0;
+}
+
+.table-data-row {
+  min-height: 58px;
+  line-height: 1.45;
+}
+
+.table-head-row {
+  min-height: 40px;
+}
+
+.pill-input,
+.pill-select,
+.table-search-pill,
+.select-pill-wrapper {
+  min-height: var(--control-height);
+  border-radius: var(--radius-control);
+}
+
+.pill-input,
+.pill-select {
+  padding: 9px 12px;
+}
+
+.modern-field {
+  gap: 7px;
+}
+
+.modern-field label,
+.field-label {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.primary-pill-btn,
+.secondary-pill-btn,
+.danger-pill-btn {
+  min-height: 40px;
+  border-radius: 9px;
+}
+
+.empty-state-card {
+  padding: clamp(28px, 4vw, 48px) 20px;
+}
+
+.modal-card-modern {
+  border-radius: 16px;
+}
+
+body.dark .table-head-row,
+body.dark .modern-data-table-wrap,
+body.dark .table-search-pill,
+body.dark .pill-input,
+body.dark .pill-textarea,
+body.dark .pill-select,
+body.dark .select-pill-wrapper {
+  color: #e4ebf5;
+  background-color: #1d2b40;
+  border-color: #34465e;
+}
+
+body.dark .table-data-row {
+  background: #182538;
+  border-bottom-color: #2b3a50;
+}
+
+body.dark .table-data-row:hover {
+  background: #20314a;
+}
+
+body.dark .hero-page-subtitle,
+body.dark .card-subtitle,
+body.dark .modern-field label,
+body.dark .field-label {
+  color: #a9b8cb;
+}
+
+@media (max-width: 1180px) {
+  .dashboard-visuals-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-visuals-grid > .chart-visual-card {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 900px) {
+  .dashboard-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hero-header-actions {
+    justify-content: flex-start;
+    flex-basis: 100%;
+  }
+
+  .table-control-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --section-gap: 12px;
+  }
+
+  .content {
+    padding: 18px 14px max(30px, env(safe-area-inset-bottom));
+  }
+
+  .dashboard-hero-header {
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 15px;
+  }
+
+  .hero-page-title {
+    font-size: 24px;
+    letter-spacing: -0.55px;
+  }
+
+  .hero-page-subtitle {
+    font-size: 12.5px;
+  }
+
+  .dashboard-stat-grid,
+  .dashboard-visuals-grid,
+  .student-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-visuals-grid > .chart-visual-card {
+    grid-column: auto;
+  }
+
+  .modern-card {
+    padding: 16px;
+  }
+
+  .card-header {
+    align-items: flex-start;
+  }
+
+  .table-control-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+
+  .table-control-actions > *,
+  .table-control-actions .table-search-pill,
+  .table-control-actions .select-pill-wrapper,
+  .table-control-actions .pill-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .hero-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
