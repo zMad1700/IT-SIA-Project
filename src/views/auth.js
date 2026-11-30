@@ -95,24 +95,36 @@ export const registerForm = () => `<form class="modern-auth-form register-form-w
       <input id="middle-name" class="pill-input" placeholder="Santos (optional)">
     </div>
 
-    <div class="modern-field">
-      <label>Sex</label>
-      <div class="select-pill-wrapper">
-        <select id="sex" class="pill-select" required>
-          <option value="" disabled selected>Select sex...</option>
-          <option>Male</option>
-          <option>Female</option>
-        </select>
+    <div class="scholarship-classification-row wide-field">
+      <div class="modern-field">
+        <label>Sex</label>
+        <div class="select-pill-wrapper">
+          <select id="sex" class="pill-select" required>
+            <option value="" disabled selected>Select sex...</option>
+            <option>Male</option>
+            <option>Female</option>
+          </select>
+        </div>
       </div>
-    </div>
-    <div class="modern-field">
-      <label>Scholar Type</label>
-      <div class="select-pill-wrapper">
-        <select id="scholar-type" class="pill-select" required>
-          <option value="" disabled selected>Select type...</option>
-          <option>Old scholar</option>
-          <option>New scholar</option>
-        </select>
+      <div class="modern-field">
+        <label>Scholarship Status</label>
+        <div class="select-pill-wrapper">
+          <select id="scholarship-status" class="pill-select" required>
+            <option value="" disabled selected>Select status...</option>
+            <option value="Scholar">Scholar</option>
+            <option value="Non-Scholar">Non-Scholar</option>
+          </select>
+        </div>
+      </div>
+      <div class="modern-field" hidden>
+        <label>Scholar Type</label>
+        <div class="select-pill-wrapper">
+          <select id="scholar-type" class="pill-select" required>
+            <option value="" disabled selected>Select type...</option>
+            <option>Old scholar</option>
+            <option>New scholar</option>
+          </select>
+        </div>
       </div>
     </div>
 

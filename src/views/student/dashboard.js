@@ -1,6 +1,7 @@
 // Modern Student Dashboard View matching reference UI & Renewal Monitoring Workflow
 
 import { icon, escapeHtml } from '../../utils/dom.js';
+import { isScholarAccount } from '../../utils/scholarship.js';
 import { formatSchedule, timeGreeting, postTime } from '../../utils/formatters.js';
 import { profileCompletion } from '../../utils/analytics.js';
 import { getCurrentUser } from '../../services/auth.js';
@@ -90,6 +91,7 @@ export const studentRenewalScheduleMarkup = user => {
 };
 
 export const studentStatusHeroMarkup = user => {
+  const isScholar = isScholarAccount(user);
   const isLacking = user?.requirementsStatus === 'Lacking';
   const scholarStatus = user?.scholarStatus || 'Active';
   const isActive = scholarStatus === 'Active';
@@ -109,7 +111,7 @@ export const studentStatusHeroMarkup = user => {
     <div class="status-hero-header">
       <div class="status-hero-info">
         <div class="program-badge-row">
-          <span class="status-kicker-pill">${escapeHtml(scholarType)}</span>
+          <span class="status-kicker-pill">${isScholar ? escapeHtml(scholarType) : 'Non-Scholar'}</span>
           <span class="status-period-tag">Academic Year 2026-2027</span>
         </div>
         <h2 class="status-hero-title">${programName}</h2>
@@ -118,9 +120,9 @@ export const studentStatusHeroMarkup = user => {
         </p>
       </div>
       <div class="status-pills-cluster">
-        <span class="status-pill ${isActive ? 'status-pill-done' : isOldScholar ? 'status-pill-info' : 'status-pill-danger'}">
-          ${icon(isActive ? 'shield-check' : isOldScholar ? 'graduation-cap' : 'shield-alert', 14)}
-          <span>${isActive ? 'Active Scholar' : escapeHtml(scholarStatus)}</span>
+        <span class="status-pill ${!isScholar ? 'status-pill-danger' : isActive ? 'status-pill-done' : isOldScholar ? 'status-pill-info' : 'status-pill-danger'}">
+          ${icon(!isScholar ? 'shield-alert' : isActive ? 'shield-check' : isOldScholar ? 'graduation-cap' : 'shield-alert', 14)}
+          <span>${!isScholar ? 'Non-Scholar' : isActive ? 'Active Scholar' : escapeHtml(scholarStatus)}</span>
         </span>
         <span class="status-pill ${isLacking ? (allMandatoryUploaded ? 'status-pill-warning' : 'status-pill-danger') : 'status-pill-done'}">
           ${icon(isLacking ? (allMandatoryUploaded ? 'clock-3' : 'alert-triangle') : 'check-circle-2', 14)}

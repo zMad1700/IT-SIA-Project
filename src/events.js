@@ -734,6 +734,7 @@ export const bind = () => {
         ...record,
         id: `excel-import-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         scholarType: 'New scholar',
+        scholarshipStatus: 'Scholar',
         scholarStatus: 'Active',
         approvalStatus: 'Approved',
         importedFromExcel: true,
@@ -836,7 +837,7 @@ export const bind = () => {
           if (cloudReady() && account.id) {
             const { error } = await supabase
               .from('profiles')
-              .update({ scholar_status: 'Active', scholar_type: account.scholarType || 'New scholar' })
+              .update({ scholarship_status: 'Scholar', scholar_status: 'Active', scholar_type: account.scholarType || 'New scholar' })
               .eq('id', account.id);
             if (error) return showToast(`Could not enroll scholar: ${error.message}`, 'error');
           }
@@ -844,6 +845,7 @@ export const bind = () => {
             if (item.email === email) {
               return {
                 ...item,
+                scholarshipStatus: 'Scholar',
                 scholarStatus: 'Active',
                 scholarType: item.scholarType || 'New scholar',
                 requirementsStatus: item.requirementsStatus || 'Complete'
@@ -1631,7 +1633,7 @@ export const bind = () => {
       if (status === 'Approved') {
         const { error: profileError } = await supabase
           .from('profiles')
-          .update({ scholar_status: 'Active', scholar_type: 'Old scholar' })
+          .update({ scholarship_status: 'Scholar', scholar_status: 'Active', scholar_type: 'Old scholar' })
           .eq('id', application.student_id);
         if (profileError) showToast(`Application approved, but roster update failed: ${profileError.message}`, 'warning');
       }
@@ -1654,7 +1656,7 @@ export const bind = () => {
       : item));
     if (status === 'Approved') {
       saveAccounts(getAccounts().map(account => (account.id && String(account.id) === String(application.student_id)) || account.email === application.student_id
-        ? { ...account, scholarStatus: 'Active', scholarType: 'Old scholar' }
+        ? { ...account, scholarshipStatus: 'Scholar', scholarStatus: 'Active', scholarType: 'Old scholar' }
         : account));
     }
     if (applicantEmail) {
@@ -3021,6 +3023,22 @@ export const bind = () => {
     }, 'Signing in...');
   });
 
+  const scholarshipStatusSelect = document.querySelector('#scholarship-status');
+  const scholarTypeField = document.querySelector('#scholar-type')?.closest('.modern-field');
+  const syncScholarshipFields = () => {
+    const isScholar = scholarshipStatusSelect?.value === 'Scholar';
+    if (scholarTypeField) scholarTypeField.hidden = !isScholar;
+    const scholarTypeSelect = document.querySelector('#scholar-type');
+    if (scholarTypeSelect) {
+      scholarTypeSelect.required = isScholar;
+      scholarTypeSelect.disabled = !isScholar;
+      if (!isScholar) scholarTypeSelect.value = '';
+    }
+    scholarshipStatusSelect?.classList.toggle('non-scholar-selected', scholarshipStatusSelect.value === 'Non-Scholar');
+  };
+  scholarshipStatusSelect?.addEventListener('change', syncScholarshipFields);
+  syncScholarshipFields();
+
   document.querySelector('#register-form')?.addEventListener('submit', async event => {
     event.preventDefault();
     const contact = document.querySelector('#register-contact').value.trim();
@@ -3057,7 +3075,8 @@ export const bind = () => {
       yearLevel,
       year: yearLevel,
       course: document.querySelector('#course').value.trim(),
-      scholarType: document.querySelector('#scholar-type').value,
+      scholarshipStatus: scholarshipStatusSelect?.value || 'Scholar',
+      scholarType: scholarshipStatusSelect?.value === 'Scholar' ? document.querySelector('#scholar-type').value : null,
       role: 'user',
       registeredAt: new Date().toISOString()
     };

@@ -174,6 +174,7 @@ export const openAddScholarModal = () => {
       year: yearLevel,
       course: modal.querySelector('#add-course').value.trim(),
       scholarType: modal.querySelector('#add-scholar-type').value,
+      scholarshipStatus: 'Scholar',
       requirementsStatus: 'Complete',
       scholarStatus: 'Active',
       role: 'user',

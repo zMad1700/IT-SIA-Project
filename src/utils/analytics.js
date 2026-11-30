@@ -3,6 +3,7 @@
 import { scholarships } from '../config/constants.js';
 import { getAccounts } from '../services/storage.js';
 import { accountYearLevel } from '../services/auth.js';
+import { isScholarAccount } from './scholarship.js';
 
 export { accountYearLevel };
 
@@ -84,8 +85,7 @@ export const isInactiveScholar = account =>
 export const isOldScholar = account =>
   normalizedScholarStatus(account) === 'old scholar';
 
-const isRosterScholar = account =>
-  account.role === 'user' && ['Old scholar', 'New scholar'].includes(account.scholarType);
+const isRosterScholar = isScholarAccount;
 
 const CLEARED_NEW_SCHOLAR_IDS_KEY = 'scholarHubClearedNewScholarIds';
 

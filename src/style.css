@@ -2442,8 +2442,23 @@ body.dark .announcement-item-modern.is-pinned {
   gap: 12px;
 }
 
+.register-modern-grid .modern-field[hidden] {
+  display: none;
+}
+
+.pill-select.non-scholar-selected {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.65);
+}
+
 .wide-field {
   grid-column: 1 / -1;
+}
+
+.scholarship-classification-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .input-with-icon {
@@ -4611,6 +4626,10 @@ body.dark .student-deadline-card .text-muted-note {
     grid-template-columns: 1fr;
     gap: 10px;
   }
+  .scholarship-classification-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
   .hero-status-meta {
     gap: 12px;
     flex-wrap: wrap;
@@ -6572,6 +6591,7 @@ body.dark .empty-state-icon-wrap {
   .student-kpi-grid,
   .checklist-grid,
   .register-modern-grid,
+  .scholarship-classification-row,
   .my-applications-grid,
   .scholarship-cards-grid {
     grid-template-columns: 1fr !important;

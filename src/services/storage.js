@@ -955,6 +955,7 @@ export const loadCloudWorkspace = async account => {
           graduatedAt: p.graduated_at || '',
           course: p.course,
           scholarType: p.scholar_type,
+          scholarshipStatus: p.scholarship_status || (p.scholar_type ? 'Scholar' : 'Non-Scholar'),
           role: p.role || 'user',
           photo: p.photo,
           bio: p.bio,

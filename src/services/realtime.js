@@ -169,6 +169,7 @@ const handleIncomingRealtimeEvent = (event, currentUser) => {
             year: data.year_level,
             course: data.course,
             scholarType: data.scholar_type,
+            scholarshipStatus: data.scholarship_status || (data.scholar_type ? 'Scholar' : 'Non-Scholar'),
             role: data.role || 'user',
             requirementsStatus: data.requirements_status,
             scholarStatus: data.scholar_status,

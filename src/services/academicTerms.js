@@ -1,6 +1,7 @@
 import { getAccounts, saveAccounts } from './storage.js';
 import { supabase } from './supabase.js';
 import { schools } from '../config/constants.js';
+import { isScholarAccount } from '../utils/scholarship.js';
 
 const TERM_STORE_KEY = 'scholarHubAcademicTerms';
 const SELECTED_TERM_KEY = 'scholarHubSelectedAcademicTerm';
@@ -17,7 +18,7 @@ const defaultTerm = () => {
   return { academicYear: getAcademicYear(now), semester };
 };
 const termKey = term => `${term.academicYear}|${term.semester}`;
-const isScholar = account => account?.role === 'user' && ['Old scholar', 'New scholar'].includes(account.scholarType);
+const isScholar = isScholarAccount;
 const accountKey = account => String(account?.id || account?.email || '').toLowerCase();
 
 const snapshotOf = account => ({
