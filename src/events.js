@@ -84,7 +84,7 @@ import { helpCenterPage } from './views/student/helpCenter.js';
 import { adminHelpRequestsPage } from './views/admin/helpRequests.js';
 import { notificationsPage } from './views/notifications.js';
 import { navigateTo, getCurrentRoute, renderRoute } from './router.js';
-import { initRealtimeSync, broadcastLocalEvent } from './services/realtime.js';
+import { initRealtimeSync, stopRealtimeSync, broadcastLocalEvent } from './services/realtime.js';
 
 const refreshAdminAnnouncementView = () => {
   if (['announcements', 'scholarships'].includes(getCurrentRoute())) adminAnnouncementsPage();
@@ -3229,12 +3229,18 @@ export const bind = () => {
   document.querySelectorAll('.logout').forEach(x => {
     x.onclick = () => {
       openLogoutModal(async () => {
-        if (supabase) await supabase.auth.signOut();
-        localStorage.removeItem('scholarHubCurrentUser');
-        sessionStorage.removeItem('scholarHubCurrentUser');
-        setAccountsCache([]);
-        clearAuthMessage();
-        navigateTo('login', true);
+        try {
+          if (supabase) await supabase.auth.signOut({ scope: 'local' });
+        } catch (error) {
+          console.warn('Could not complete cloud sign out; clearing the local session.', error);
+        } finally {
+          stopRealtimeSync();
+          localStorage.removeItem('scholarHubCurrentUser');
+          sessionStorage.removeItem('scholarHubCurrentUser');
+          setAccountsCache([]);
+          clearAuthMessage();
+          navigateTo('login', true);
+        }
       });
     };
   });
