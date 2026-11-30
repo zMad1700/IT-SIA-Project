@@ -85,6 +85,7 @@ import { adminHelpRequestsPage } from './views/admin/helpRequests.js';
 import { notificationsPage } from './views/notifications.js';
 import { navigateTo, getCurrentRoute, renderRoute } from './router.js';
 import { initRealtimeSync, stopRealtimeSync, broadcastLocalEvent } from './services/realtime.js';
+import { askStudentAssistant } from './services/studentAssistant.js';
 
 const refreshAdminAnnouncementView = () => {
   if (['announcements', 'scholarships'].includes(getCurrentRoute())) adminAnnouncementsPage();
@@ -114,6 +115,27 @@ const initializeUserRealtime = user => initRealtimeSync(user, () => {
 });
 
 document.addEventListener('click', event => {
+  const assistantToggle = event.target?.closest?.('[data-assistant-toggle]');
+  if (assistantToggle) {
+    const panel = assistantToggle.closest('[data-student-assistant]')?.querySelector('[data-assistant-panel]');
+    if (panel) {
+      panel.hidden = false;
+      assistantToggle.setAttribute('aria-expanded', 'true');
+      panel.querySelector('#student-assistant-input')?.focus();
+      window.lucide?.createIcons?.();
+    }
+    return;
+  }
+
+  const assistantClose = event.target?.closest?.('[data-assistant-close]');
+  if (assistantClose) {
+    const widget = assistantClose.closest('[data-student-assistant]');
+    const panel = widget?.querySelector('[data-assistant-panel]');
+    if (panel) panel.hidden = true;
+    widget?.querySelector('[data-assistant-toggle]')?.setAttribute('aria-expanded', 'false');
+    return;
+  }
+
   const logoutButton = event.target?.closest?.('.logout');
   if (!logoutButton) return;
   event.preventDefault();
@@ -131,6 +153,47 @@ document.addEventListener('click', event => {
       navigateTo('login', true);
     }
   });
+});
+
+document.addEventListener('submit', async event => {
+  const form = event.target?.closest?.('[data-assistant-form]');
+  if (!form) return;
+  event.preventDefault();
+  if (form.dataset.busy === 'true') return;
+
+  const input = form.querySelector('#student-assistant-input');
+  const messages = form.closest('[data-student-assistant]')?.querySelector('[data-assistant-messages]');
+  const question = input?.value.trim();
+  if (!question || !messages) return;
+
+  const appendMessage = (content, kind) => {
+    const message = document.createElement('div');
+    message.className = `assistant-message ${kind}`;
+    message.textContent = content;
+    messages.append(message);
+    messages.scrollTop = messages.scrollHeight;
+    return message;
+  };
+
+  appendMessage(question, 'assistant-message-user');
+  input.value = '';
+  input.disabled = true;
+  form.querySelector('button[type="submit"]')?.setAttribute('disabled', 'true');
+  form.dataset.busy = 'true';
+  const pendingMessage = appendMessage('Let me check that for you…', 'assistant-message-bot assistant-message-pending');
+  try {
+    pendingMessage.textContent = await askStudentAssistant(question);
+    pendingMessage.classList.remove('assistant-message-pending');
+  } catch (error) {
+    pendingMessage.textContent = error.message || 'The assistant is unavailable. Please use the Help Center.';
+    pendingMessage.classList.remove('assistant-message-pending');
+    pendingMessage.classList.add('assistant-message-warning');
+  } finally {
+    input.disabled = false;
+    form.querySelector('button[type="submit"]')?.removeAttribute('disabled');
+    form.dataset.busy = 'false';
+    input.focus();
+  }
 });
 
 export const bind = () => {

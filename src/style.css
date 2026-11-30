@@ -9044,6 +9044,222 @@ body.dark .category-filter-pill.active {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.student-assistant {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 1200;
+  display: grid;
+  justify-items: end;
+  gap: 12px;
+  font-family: inherit;
+}
+
+.student-assistant-launcher {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #3478d4, #245bb0);
+  box-shadow: 0 10px 28px rgba(7, 20, 40, 0.32);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.student-assistant-launcher:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.student-assistant-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(370px, calc(100vw - 28px));
+  max-height: min(560px, calc(100dvh - 110px));
+  overflow: hidden;
+  border: 1px solid var(--line, #34445c);
+  border-radius: 18px;
+  background: var(--card, #17263b);
+  box-shadow: 0 18px 54px rgba(0, 0, 0, 0.35);
+  color: var(--ink, #eef4fc);
+}
+
+.student-assistant-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line, #34445c);
+}
+
+.student-assistant-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.student-assistant-mark {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(59, 130, 246, 0.18);
+  color: #8bb9ff;
+}
+
+.student-assistant-heading strong,
+.student-assistant-heading small {
+  display: block;
+}
+
+.student-assistant-heading strong {
+  font-size: 13px;
+}
+
+.student-assistant-heading small {
+  margin-top: 2px;
+  color: var(--muted, #9eacc0);
+  font-size: 11px;
+}
+
+.student-assistant-close {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--muted, #9eacc0);
+}
+
+.student-assistant-close:hover {
+  background: var(--card-subtle, rgba(255, 255, 255, 0.07));
+  color: var(--ink, #eef4fc);
+}
+
+.student-assistant-messages {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 125px;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.assistant-message {
+  max-width: 90%;
+  padding: 10px 12px;
+  border-radius: 13px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.assistant-message-bot {
+  align-self: flex-start;
+  border: 1px solid var(--line, #34445c);
+  background: var(--card-subtle, rgba(255, 255, 255, 0.05));
+}
+
+.assistant-message-user {
+  align-self: flex-end;
+  background: #2d69bd;
+  color: #fff;
+}
+
+.assistant-message-pending {
+  color: var(--muted, #9eacc0);
+}
+
+.assistant-message-warning {
+  border: 1px solid rgba(248, 113, 113, 0.38);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fecaca;
+}
+
+.student-assistant-privacy {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 14px 10px;
+  color: var(--muted, #9eacc0);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.student-assistant-form {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line, #34445c);
+}
+
+.student-assistant-input {
+  width: 100%;
+  min-height: 42px;
+  max-height: 100px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #34445c);
+  border-radius: 11px;
+  outline: none;
+  background: var(--bg, #101b2b);
+  color: var(--ink, #eef4fc);
+  font-size: 12px;
+}
+
+.student-assistant-input:focus {
+  border-color: #5b9cf0;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16);
+}
+
+.student-assistant-send {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 11px;
+  background: #3478d4;
+  color: #fff;
+}
+
+.student-assistant-send:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.student-assistant .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 640px) {
+  .student-assistant {
+    right: 14px;
+    bottom: 14px;
+  }
+
+  .student-assistant-panel {
+    max-height: min(70dvh, 560px);
+  }
+}
+
 @media (max-width: 1080px) {
   .stats-grid-modern.dashboard-stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

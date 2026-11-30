@@ -5,6 +5,7 @@ import { getCurrentUser } from '../services/auth.js';
 import { getUnreadNotificationsCount } from '../services/storage.js';
 import { getSelectedAcademicTerm } from '../services/academicTerms.js';
 import { notificationCenterMarkup } from './notifications.js';
+import { studentAssistantMarkup } from './studentAssistant.js';
 
 export const sidebar = (admin, page = 'overview') => {
   const user = getCurrentUser();
@@ -162,7 +163,7 @@ export const topbar = (admin, currentRoute = 'overview') => {
         </div>
       </div>
     </div>
-  </header>`;
+  </header>${admin ? '' : studentAssistantMarkup()}`;
 };
 
 export const stat = (label, value, trend, iconName, color, detail) => {
