@@ -2,6 +2,7 @@
 // Provides live event dispatching across cloud WebSockets and offline multi-tab BroadcastChannel
 
 import { supabase, cloudReady } from './supabase.js';
+import { accountFromProfile } from './auth.js';
 import {
   getAccounts,
   saveAccounts,
@@ -85,6 +86,17 @@ export const initRealtimeSync = (currentUser, onUpdate = null) => {
           payload => {
             handleIncomingRealtimeEvent({
               type: 'ACCOUNT_CREATED',
+              data: payload.new,
+              eventType: payload.eventType
+            }, currentUser);
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${currentUser.id}` },
+          payload => {
+            handleIncomingRealtimeEvent({
+              type: 'ACCOUNT_UPDATED',
               data: payload.new,
               eventType: payload.eventType
             }, currentUser);
@@ -182,6 +194,23 @@ const handleIncomingRealtimeEvent = (event, currentUser) => {
         const existing = accounts.findIndex(item => item.email?.toLowerCase() === account.email.toLowerCase());
         if (existing < 0) accounts.unshift(account);
         else accounts[existing] = { ...accounts[existing], ...account };
+        saveAccounts(accounts);
+      }
+      break;
+    }
+
+    case 'ACCOUNT_UPDATED': {
+      if (!data || !currentUser?.id || String(data.id) !== String(currentUser.id)) break;
+      const updatedAccount = { ...currentUser, ...accountFromProfile(data) };
+      if (localStorage.getItem('scholarHubCurrentUser')) {
+        localStorage.setItem('scholarHubCurrentUser', JSON.stringify(updatedAccount));
+      } else if (sessionStorage.getItem('scholarHubCurrentUser')) {
+        sessionStorage.setItem('scholarHubCurrentUser', JSON.stringify(updatedAccount));
+      }
+      const accounts = getAccounts();
+      const index = accounts.findIndex(account => String(account.id) === String(updatedAccount.id));
+      if (index >= 0) {
+        accounts[index] = { ...accounts[index], ...updatedAccount };
         saveAccounts(accounts);
       }
       break;
