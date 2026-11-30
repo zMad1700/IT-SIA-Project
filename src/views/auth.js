@@ -3,6 +3,7 @@
 import { icon, escapeHtml } from '../utils/dom.js';
 import { schools } from '../config/constants.js';
 import { refresh } from '../events.js';
+import { registrationAssistantMarkup } from '../components/studentAssistant.js';
 
 let currentPage = 'login';
 let authMessage = '';
@@ -216,6 +217,13 @@ export const registerForm = () => `<form class="modern-auth-form register-form-w
     <span>I verify that all submitted academic and personal records are authentic.</span>
   </label>
 
+  <div class="registration-review-actions">
+    <button class="secondary-pill-btn full-width-btn" type="button" data-registration-review>
+      ${icon('scan-search', 15)} <span>Review form with AI</span>
+    </button>
+    <div id="registration-review-feedback" class="registration-review-feedback" hidden aria-live="polite"></div>
+  </div>
+
   <button class="primary-pill-btn full-width-btn" type="submit">
     <span>Create Student Account</span>
     ${icon('arrow-right', 16)}
@@ -329,6 +337,8 @@ export const authView = (mode = 'login') => {
       <div class="auth-form-card">
         ${mode === 'login' ? loginForm() : mode === 'register' ? registerForm() : forgotForm()}
       </div>
+
+      ${mode === 'register' ? registrationAssistantMarkup() : ''}
 
       <div class="auth-footer-bar">
         <span>© 2026 ScholarHub Information System · Powered by Advanced Cloud Architecture</span>

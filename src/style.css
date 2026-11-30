@@ -9194,6 +9194,31 @@ body.dark .category-filter-pill.active {
   line-height: 1.45;
 }
 
+.registration-review-actions {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.registration-review-feedback {
+  padding: 10px 12px;
+  border: 1px solid var(--line, #34445c);
+  border-radius: 10px;
+  color: var(--ink, #eef4fc);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.registration-review-feedback.warning {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.registration-review-feedback.success {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.08);
+}
+
 .student-assistant-form {
   display: flex;
   flex: 0 0 auto;

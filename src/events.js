@@ -86,6 +86,7 @@ import { notificationsPage } from './views/notifications.js';
 import { navigateTo, getCurrentRoute, renderRoute } from './router.js';
 import { initRealtimeSync, stopRealtimeSync, broadcastLocalEvent } from './services/realtime.js';
 import { askStudentAssistant } from './services/studentAssistant.js';
+import { askRegistrationAssistant } from './services/registrationAssistant.js';
 
 const refreshAdminAnnouncementView = () => {
   if (['announcements', 'scholarships'].includes(getCurrentRoute())) adminAnnouncementsPage();
@@ -114,7 +115,124 @@ const initializeUserRealtime = user => initRealtimeSync(user, () => {
   renderRoute(route);
 });
 
-document.addEventListener('click', event => {
+const registrationRequiredFields = [
+  ['last-name', 'last_name'], ['first-name', 'first_name'], ['sex', 'sex'],
+  ['scholarship-status', 'scholarship_status'], ['birth-date', 'birth_date'],
+  ['register-contact', 'contact_number'], ['purok', 'purok'], ['barangay', 'barangay'],
+  ['municipality', 'municipality'], ['school', 'school'], ['year-level', 'year_level'],
+  ['course', 'course'], ['register-email', 'email'], ['register-password', 'password'],
+  ['register-confirm-password', 'password_confirmation']
+];
+
+const collectRegistrationIssues = () => {
+  const form = document.querySelector('#register-form');
+  if (!form) return [];
+  const issues = [];
+  const valueOf = id => form.querySelector(`#${id}`)?.value?.trim() || '';
+  const add = (field, reason) => issues.push({ field, reason });
+
+  registrationRequiredFields.forEach(([id, field]) => {
+    const input = form.querySelector(`#${id}`);
+    if (!input || input.disabled) return;
+    if (!valueOf(id)) add(field, 'required');
+  });
+  if (valueOf('register-email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valueOf('register-email'))) {
+    add('email', 'invalid_format');
+  }
+  if (valueOf('register-contact') && !/^\+?[0-9\s-]{7,20}$/.test(valueOf('register-contact'))) {
+    add('contact_number', 'invalid_format');
+  }
+  if (valueOf('register-password') && valueOf('register-password').length < 6) add('password', 'too_short');
+  if (valueOf('register-confirm-password') && valueOf('register-password') !== valueOf('register-confirm-password')) {
+    add('password_confirmation', 'does_not_match');
+  }
+  if (valueOf('scholarship-status') === 'Scholar' && !valueOf('scholar-type')) add('scholar_type', 'required');
+  if (!form.querySelector('input[type="checkbox"]')?.checked) add('authenticity', 'not_confirmed');
+  return issues;
+};
+
+const registrationIssueLabels = {
+  last_name: 'Last name', first_name: 'First name', sex: 'Sex', scholarship_status: 'Scholarship status',
+  scholar_type: 'Scholar type', birth_date: 'Birth date', contact_number: 'Contact number',
+  purok: 'Purok / Street', barangay: 'Barangay', municipality: 'Municipality / City',
+  school: 'Partner University / College', year_level: 'Year level', course: 'Course / Degree',
+  email: 'Official email address', password: 'Password', password_confirmation: 'Confirm password',
+  authenticity: 'Authenticity confirmation'
+};
+
+const showRegistrationFeedback = (message, type = 'warning') => {
+  const feedback = document.querySelector('#registration-review-feedback');
+  if (!feedback) return;
+  feedback.hidden = false;
+  feedback.className = `registration-review-feedback ${type}`;
+  feedback.textContent = message;
+};
+
+const hasPersonalDetails = text =>
+  /\b[^\s@]+@[^\s@]+\.[^\s@]+\b/.test(text) ||
+  /(?:password|passcode)\s*[:=]\s*\S+/i.test(text) ||
+  /(?:\+?\d[\d\s().-]{7,}\d)/.test(text);
+
+const appendAssistantMessage = (container, content, kind) => {
+  const message = document.createElement('div');
+  message.className = `assistant-message ${kind}`;
+  message.textContent = content;
+  container.append(message);
+  container.scrollTop = container.scrollHeight;
+  return message;
+};
+
+const reviewRegistrationForm = async button => {
+  const issues = collectRegistrationIssues();
+  if (!issues.length) {
+    showRegistrationFeedback('The required fields pass the basic checks. Please review your details before creating the account.', 'success');
+    return;
+  }
+  const descriptions = issues.map(issue => `${registrationIssueLabels[issue.field]}: ${issue.reason.replaceAll('_', ' ')}`).join('; ');
+  button.disabled = true;
+  button.querySelector('span').textContent = 'Reviewing fields...';
+  try {
+    const answer = await askRegistrationAssistant({
+      question: 'Explain how to correct these registration fields. Do not ask me to send the actual values.',
+      issues
+    });
+    showRegistrationFeedback(answer, 'warning');
+  } catch (error) {
+    showRegistrationFeedback(`Found: ${descriptions}. ${error.message || 'Use Help with this form for guidance.'}`, 'warning');
+  } finally {
+    button.disabled = false;
+    button.querySelector('span').textContent = 'Review form with AI';
+  }
+};
+
+document.addEventListener('click', async event => {
+  const registrationToggle = event.target?.closest?.('[data-registration-assistant-toggle]');
+  if (registrationToggle) {
+    const panel = registrationToggle.closest('[data-registration-assistant]')?.querySelector('[data-registration-assistant-panel]');
+    if (panel) {
+      panel.hidden = false;
+      registrationToggle.setAttribute('aria-expanded', 'true');
+      panel.querySelector('#registration-assistant-input')?.focus();
+      window.lucide?.createIcons?.();
+    }
+    return;
+  }
+
+  const registrationClose = event.target?.closest?.('[data-registration-assistant-close]');
+  if (registrationClose) {
+    const widget = registrationClose.closest('[data-registration-assistant]');
+    const panel = widget?.querySelector('[data-registration-assistant-panel]');
+    if (panel) panel.hidden = true;
+    widget?.querySelector('[data-registration-assistant-toggle]')?.setAttribute('aria-expanded', 'false');
+    return;
+  }
+
+  const reviewButton = event.target?.closest?.('[data-registration-review]');
+  if (reviewButton) {
+    await reviewRegistrationForm(reviewButton);
+    return;
+  }
+
   const assistantToggle = event.target?.closest?.('[data-assistant-toggle]');
   if (assistantToggle) {
     const panel = assistantToggle.closest('[data-student-assistant]')?.querySelector('[data-assistant-panel]');
@@ -156,6 +274,42 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('submit', async event => {
+  const registrationForm = event.target?.closest?.('[data-registration-assistant-form]');
+  if (registrationForm) {
+    event.preventDefault();
+    if (registrationForm.dataset.busy === 'true') return;
+    const input = registrationForm.querySelector('#registration-assistant-input');
+    const messages = registrationForm.closest('[data-registration-assistant]')?.querySelector('[data-registration-assistant-messages]');
+    const question = input?.value.trim();
+    if (!question || !messages) return;
+    if (hasPersonalDetails(question)) {
+      appendAssistantMessage(messages, 'For your privacy, remove personal details such as emails, phone numbers, or passwords, then ask again.', 'assistant-message-warning');
+      input.value = '';
+      return;
+    }
+
+    appendAssistantMessage(messages, question, 'assistant-message-user');
+    input.value = '';
+    input.disabled = true;
+    registrationForm.querySelector('button[type="submit"]')?.setAttribute('disabled', 'true');
+    registrationForm.dataset.busy = 'true';
+    const pending = appendAssistantMessage(messages, 'Checking the form guidance…', 'assistant-message-bot assistant-message-pending');
+    try {
+      pending.textContent = await askRegistrationAssistant({ question, issues: [] });
+      pending.classList.remove('assistant-message-pending');
+    } catch (error) {
+      pending.textContent = error.message || 'The registration assistant is unavailable. Please use the form hints or Help Center.';
+      pending.classList.remove('assistant-message-pending');
+      pending.classList.add('assistant-message-warning');
+    } finally {
+      input.disabled = false;
+      registrationForm.querySelector('button[type="submit"]')?.removeAttribute('disabled');
+      registrationForm.dataset.busy = 'false';
+      input.focus();
+    }
+    return;
+  }
+
   const form = event.target?.closest?.('[data-assistant-form]');
   if (!form) return;
   event.preventDefault();
@@ -3134,20 +3288,17 @@ export const bind = () => {
 
   document.querySelector('#register-form')?.addEventListener('submit', async event => {
     event.preventDefault();
+    const issues = collectRegistrationIssues();
+    if (issues.length) {
+      const names = [...new Set(issues.map(issue => registrationIssueLabels[issue.field]))].join(', ');
+      showRegistrationFeedback(`Please review these fields: ${names}. Use “Review form with AI” for help.`, 'warning');
+      return;
+    }
     const contact = document.querySelector('#register-contact').value.trim();
     const email = document.querySelector('#register-email').value.trim().toLowerCase();
     const yearLevel = document.querySelector('#year-level').value;
-    if (!/^\+?[0-9\s-]{7,20}$/.test(contact)) return showAuthMessage('Please enter a valid contact number.');
 
     const rawPassword = document.querySelector('#register-password').value;
-    const confirmPassword = document.querySelector('#register-confirm-password')?.value;
-
-    if (rawPassword.length < 6) {
-      return showAuthMessage('Password must be at least 6 characters long.');
-    }
-    if (confirmPassword !== undefined && rawPassword !== confirmPassword) {
-      return showAuthMessage('Passwords do not match. Please verify both password fields.');
-    }
 
     const account = {
       email,
@@ -3181,7 +3332,7 @@ export const bind = () => {
           password: rawPassword,
           options: { data: profileFields(account) }
         });
-        if (error) return showAuthMessage(error.message);
+        if (error) return showRegistrationFeedback(error.message, 'warning');
         if (data.user) {
           broadcastLocalEvent('ACCOUNT_CREATED', {
             ...account,
@@ -3198,17 +3349,18 @@ export const bind = () => {
         );
         return authView('login');
       } catch (err) {
-        return showAuthMessage(
+        return showRegistrationFeedback(
           err.message === 'Failed to fetch'
             ? 'Unable to connect to Supabase. Please verify your internet connection or check your Supabase credentials in .env.'
-            : (err.message || 'An unexpected connection error occurred.')
+            : (err.message || 'An unexpected connection error occurred.'),
+          'warning'
         );
       }
     }
 
     const accounts = getAccounts();
     if (email === ADMIN.email || accounts.some(item => item.email === email)) {
-      return showAuthMessage('This email already has an account. Please sign in instead.');
+      return showRegistrationFeedback('This email already has an account. Please sign in instead.', 'warning');
     }
 
     account.password = await hashPassword(rawPassword);

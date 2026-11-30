@@ -1,4 +1,4 @@
-# ScholarHub — Scholarship Information System
+# ScholarHub - Scholarship Information System
 
 ## Database design
 
@@ -6,8 +6,13 @@ The Supabase schema is in [supabase/schema.sql](supabase/schema.sql). Run it in 
 
 Copy `.env.example` to `.env` and set the Supabase URL and anon key to enable cloud authentication and data storage.
 
-## Student AI assistant
+## AI assistants
 
-The student-side assistant uses the `scholarhub-assistant` Supabase Edge Function. It answers general ScholarHub questions from a small, fixed support guide; it does not read student/application records or save chat messages in the app. Questions are sent to the configured AI provider, so students are warned not to submit passwords or private information. Harmful requests and requests for hidden system details are refused.
+ScholarHub has two student-facing AI helpers:
 
-To enable it, add `OPENAI_API_KEY` as a Supabase Edge Function secret (never as a `VITE_` variable), then deploy the function with `supabase functions deploy scholarhub-assistant`. The default model is `gpt-5.4-mini`; you can set `OPENAI_MODEL` as another Edge Function secret if needed. AI responses may incur provider usage charges. Without the secret and deployed function, the chat UI directs students to the Help Center.
+- The signed-in student assistant answers general questions from a fixed support guide. It does not read student or application records and does not save chat messages in ScholarHub.
+- The account-registration assistant explains form fields and can review required fields and basic formats. Form review sends only field names and validation issue types to the AI service, never the values typed into the registration fields. Questions typed into its chat are sent to the AI provider, so users should not include names, email addresses, passwords, phone numbers, or other private details.
+
+Both helpers use Supabase Edge Functions and require an `OPENAI_API_KEY` Supabase function secret. Set it with `supabase secrets set OPENAI_API_KEY`, then deploy the functions from the repository root with `supabase functions deploy`. The registration helper is public because account creation happens before login; it does not access the database, and its request is limited to short form-help questions and allowlisted validation codes. The signed-in assistant requires a logged-in user. The functions use moderation and can refuse private, harmful, or unrelated requests.
+
+The default model is `gpt-5.4-mini`; you can set `OPENAI_MODEL` as a Supabase function secret if needed. AI responses may incur provider usage charges. Pushing frontend changes to GitHub triggers Vercel, but it does not deploy Supabase functions. Until the Supabase secret and functions are configured, the AI helpers will show an unavailable message; the registration form's basic local checks still work.
