@@ -2507,7 +2507,7 @@ body.dark .announcement-item-modern.is-pinned {
 }
 
 .scholarship-classification-row.has-scholar-type {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr) minmax(0, 0.9fr);
 }
 
 .input-with-icon {
