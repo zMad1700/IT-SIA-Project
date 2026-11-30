@@ -101,7 +101,7 @@ export const registerForm = () => `<form class="modern-auth-form register-form-w
         <label>Sex</label>
         <div class="select-pill-wrapper">
           <select id="sex" class="pill-select" required>
-            <option value="" disabled selected>Select sex...</option>
+            <option value="" disabled selected>Choose sex</option>
             <option>Male</option>
             <option>Female</option>
           </select>
@@ -125,7 +125,7 @@ export const registerForm = () => `<form class="modern-auth-form register-form-w
         <label>Scholar Type</label>
         <div class="select-pill-wrapper">
           <select id="scholar-type" class="pill-select" required>
-            <option value="" disabled selected>Select type...</option>
+            <option value="" disabled selected>Choose scholar type</option>
             <option>Old scholar</option>
             <option>New scholar</option>
           </select>
@@ -159,7 +159,7 @@ export const registerForm = () => `<form class="modern-auth-form register-form-w
       <label>Partner University / College</label>
       <div class="select-pill-wrapper">
         <select id="school" class="pill-select" required>
-          <option value="" disabled selected>Select educational institution...</option>
+          <option value="" disabled selected>Choose partner school</option>
           ${schools.map(school => `<option>${school}</option>`).join('')}
         </select>
       </div>
@@ -169,7 +169,7 @@ export const registerForm = () => `<form class="modern-auth-form register-form-w
       <label>Year Level</label>
       <div class="select-pill-wrapper">
         <select id="year-level" class="pill-select" required>
-          <option value="" disabled selected>Select year...</option>
+          <option value="" disabled selected>Choose year level</option>
           <option>1st Year</option>
           <option>2nd Year</option>
           <option>3rd Year</option>
