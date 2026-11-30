@@ -88,7 +88,7 @@ export const sidebar = (admin, page = 'overview') => {
         <p>Operational &amp; Accepting Submissions</p>
       </div>
 
-      <button class="nav-item logout-btn logout" aria-label="Sign out">
+      <button type="button" class="nav-item logout-btn logout" aria-label="Sign out">
         <span class="nav-icon">${icon('log-out', 17)}</span>
         <span class="nav-label">Sign out</span>
       </button>

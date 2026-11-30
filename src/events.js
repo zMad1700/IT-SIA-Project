@@ -113,6 +113,26 @@ const initializeUserRealtime = user => initRealtimeSync(user, () => {
   renderRoute(route);
 });
 
+document.addEventListener('click', event => {
+  const logoutButton = event.target?.closest?.('.logout');
+  if (!logoutButton) return;
+  event.preventDefault();
+  openLogoutModal(async () => {
+    try {
+      if (supabase) await supabase.auth.signOut({ scope: 'local' });
+    } catch (error) {
+      console.warn('Could not complete cloud sign out; clearing the local session.', error);
+    } finally {
+      stopRealtimeSync();
+      localStorage.removeItem('scholarHubCurrentUser');
+      sessionStorage.removeItem('scholarHubCurrentUser');
+      setAccountsCache([]);
+      clearAuthMessage();
+      navigateTo('login', true);
+    }
+  });
+});
+
 export const bind = () => {
   const adminStats = document.querySelector('.admin .stats-grid');
   if (adminStats) renderScholarActivityChart();
@@ -3226,22 +3246,4 @@ export const bind = () => {
     authView('login');
   });
 
-  document.querySelectorAll('.logout').forEach(x => {
-    x.onclick = () => {
-      openLogoutModal(async () => {
-        try {
-          if (supabase) await supabase.auth.signOut({ scope: 'local' });
-        } catch (error) {
-          console.warn('Could not complete cloud sign out; clearing the local session.', error);
-        } finally {
-          stopRealtimeSync();
-          localStorage.removeItem('scholarHubCurrentUser');
-          sessionStorage.removeItem('scholarHubCurrentUser');
-          setAccountsCache([]);
-          clearAuthMessage();
-          navigateTo('login', true);
-        }
-      });
-    };
-  });
 };
