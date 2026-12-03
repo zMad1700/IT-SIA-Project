@@ -144,6 +144,7 @@ alter table public.help_requests add column if not exists internal_notes text;
 alter table public.help_requests add column if not exists replied_by uuid references public.profiles(id) on delete set null;
 alter table public.help_requests add column if not exists replied_at timestamptz;
 alter table public.help_requests add column if not exists archived_at timestamptz;
+alter table public.help_requests add column if not exists thread jsonb;
 alter table public.help_requests add column if not exists source text not null default 'help-center';
 update public.help_requests set source = case
   when lower(subject) like 'academic advancement request:%' then 'academic-update'
@@ -252,6 +253,17 @@ begin
       raise exception 'Only an administrator can approve renewal documents';
     end if;
   elsif tg_table_name = 'help_requests' then
+    if current_setting('scholarhub.allow_followup', true) = 'true'
+      and new.student_id is not distinct from old.student_id
+      and new.status = 'Pending'
+      and new.resolved_by is not distinct from old.resolved_by
+      and new.resolved_at is not distinct from old.resolved_at
+      and new.admin_reply is not distinct from old.admin_reply
+      and new.replied_by is not distinct from old.replied_by
+      and new.replied_at is not distinct from old.replied_at
+      and new.internal_notes is not distinct from old.internal_notes then
+      return new;
+    end if;
     if new.student_id is distinct from old.student_id or new.status is distinct from old.status
       or new.resolved_by is distinct from old.resolved_by or new.resolved_at is distinct from old.resolved_at
       or new.admin_reply is distinct from old.admin_reply or new.replied_by is distinct from old.replied_by
@@ -744,15 +756,36 @@ begin
     raise exception 'Invalid help request status: %', p_status;
   end if;
 
-  update public.help_requests
+  update public.help_requests hr
   set admin_reply = v_clean_reply,
       replied_by = coalesce(p_admin_id, auth.uid()),
       replied_at = now(),
       status = p_status,
       resolved_by = case when p_status = 'Resolved' then coalesce(p_admin_id, auth.uid()) else null end,
-      resolved_at = case when p_status = 'Resolved' then now() else null end
-  where id = p_ticket_id
-  returning student_id, subject
+      resolved_at = case when p_status = 'Resolved' then now() else null end,
+      thread = coalesce(
+        hr.thread,
+        case
+          when hr.message is not null then jsonb_build_array(
+            jsonb_build_object(
+              'sender', 'student',
+              'senderName', coalesce((select p.name from public.profiles p where p.id = hr.student_id), 'Student'),
+              'text', hr.message,
+              'createdAt', hr.created_at
+            )
+          )
+          else '[]'::jsonb
+        end
+      ) || jsonb_build_array(
+        jsonb_build_object(
+          'sender', 'admin',
+          'senderName', 'Scholarship Administration',
+          'text', v_clean_reply,
+          'createdAt', now()
+        )
+      )
+  where hr.id = p_ticket_id
+  returning hr.student_id, hr.subject
   into v_ticket;
 
   if v_ticket.student_id is null then
@@ -767,6 +800,68 @@ begin
     format('Admin reply: "%s%s"', left(v_clean_reply, 100), case when char_length(v_clean_reply) > 100 then '...' else '' end),
     'normal'
   );
+end;
+$$;
+
+create or replace procedure public.sp_student_followup_help_ticket(
+  p_ticket_id bigint,
+  p_student_id uuid,
+  p_message text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_clean_message text;
+  v_student_name text;
+  v_updated_id bigint;
+begin
+  if session_user = 'authenticator' and auth.uid() is distinct from p_student_id and not public.is_admin() then
+    raise exception 'Students may only reply to their own help requests';
+  end if;
+
+  v_clean_message := trim(coalesce(p_message, ''));
+  if v_clean_message = '' then
+    raise exception 'Follow-up message cannot be empty';
+  end if;
+
+  select coalesce(name, email, 'Student') into v_student_name
+  from public.profiles
+  where id = p_student_id;
+
+  perform set_config('scholarhub.allow_followup', 'true', true);
+
+  update public.help_requests hr
+  set status = 'Pending',
+      thread = coalesce(
+        hr.thread,
+        case
+          when hr.message is not null then jsonb_build_array(
+            jsonb_build_object(
+              'sender', 'student',
+              'senderName', coalesce(v_student_name, 'Student'),
+              'text', hr.message,
+              'createdAt', hr.created_at
+            )
+          )
+          else '[]'::jsonb
+        end
+      ) || jsonb_build_array(
+        jsonb_build_object(
+          'sender', 'student',
+          'senderName', coalesce(v_student_name, 'Student'),
+          'text', v_clean_message,
+          'createdAt', now()
+        )
+      )
+  where hr.id = p_ticket_id
+    and hr.student_id = p_student_id
+  returning hr.id into v_updated_id;
+
+  if v_updated_id is null then
+    raise exception 'Help request % not found or unauthorized', p_ticket_id;
+  end if;
 end;
 $$;
 
@@ -1087,6 +1182,21 @@ begin
 end;
 $$;
 
+create or replace function public.rpc_student_followup_help_ticket(
+  p_ticket_id bigint,
+  p_message text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  call public.sp_student_followup_help_ticket(p_ticket_id, auth.uid(), p_message);
+  return jsonb_build_object('success', true, 'ticket_id', p_ticket_id, 'status', 'Pending');
+end;
+$$;
+
 revoke all on function public.get_term_roster_summary(text, text) from public, anon;
 revoke all on function public.get_student_renewal_progress(uuid, text, text) from public, anon;
 revoke all on function public.rpc_review_application(bigint, text, text) from public, anon;
@@ -1095,12 +1205,14 @@ revoke all on function public.rpc_reply_help_ticket(bigint, text, text) from pub
 revoke all on function public.rpc_advance_academic_term(text, text, text, text) from public, anon;
 revoke all on function public.rpc_publish_announcement(text, text, text, boolean) from public, anon;
 revoke all on function public.rpc_submit_application(bigint) from public, anon;
+revoke all on function public.rpc_student_followup_help_ticket(bigint, text) from public, anon;
 revoke all on procedure public.sp_review_application(bigint, uuid, text, text) from public, anon;
 revoke all on procedure public.sp_review_renewal_document(bigint, uuid, text, text) from public, anon;
 revoke all on procedure public.sp_reply_help_ticket(bigint, uuid, text, text) from public, anon;
 revoke all on procedure public.sp_advance_academic_term(text, text, text, text) from public, anon;
 revoke all on procedure public.sp_publish_announcement(uuid, text, text, text, boolean) from public, anon;
 revoke all on procedure public.sp_submit_application(uuid, bigint) from public, anon;
+revoke all on procedure public.sp_student_followup_help_ticket(bigint, uuid, text) from public, anon;
 
 grant execute on function public.get_term_roster_summary(text, text) to authenticated;
 grant execute on function public.get_student_renewal_progress(uuid, text, text) to authenticated;
@@ -1110,12 +1222,14 @@ grant execute on function public.rpc_reply_help_ticket(bigint, text, text) to au
 grant execute on function public.rpc_advance_academic_term(text, text, text, text) to authenticated;
 grant execute on function public.rpc_publish_announcement(text, text, text, boolean) to authenticated;
 grant execute on function public.rpc_submit_application(bigint) to authenticated;
+grant execute on function public.rpc_student_followup_help_ticket(bigint, text) to authenticated;
 grant execute on procedure public.sp_review_application(bigint, uuid, text, text) to authenticated;
 grant execute on procedure public.sp_review_renewal_document(bigint, uuid, text, text) to authenticated;
 grant execute on procedure public.sp_reply_help_ticket(bigint, uuid, text, text) to authenticated;
 grant execute on procedure public.sp_advance_academic_term(text, text, text, text) to authenticated;
 grant execute on procedure public.sp_publish_announcement(uuid, text, text, text, boolean) to authenticated;
 grant execute on procedure public.sp_submit_application(uuid, bigint) to authenticated;
+grant execute on procedure public.sp_student_followup_help_ticket(bigint, uuid, text) to authenticated;
 
 -- Create a private `application-files` bucket in Supabase Storage for requirement uploads.
 -- After registering the first administrator: update public.profiles set role = 'admin' where email = 'admin@gmail.com';

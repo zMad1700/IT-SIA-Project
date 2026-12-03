@@ -115,9 +115,9 @@ export const adminHelpRequestsPage = () => {
                               return `<div class="thread-bubble ${isAdmin ? 'admin' : 'student'}">
                                 <div class="thread-bubble-header">
                                   <strong>${isAdmin ? icon('shield', 13) : icon('user', 13)} ${escapeHtml(msg.senderName || (isAdmin ? 'Administration' : request.userName))}</strong>
-                                  <small>${msg.createdAt ? postTime(msg.createdAt) : ''}</small>
+                                  <small>${msg.createdAt || msg.timestamp ? postTime(msg.createdAt || msg.timestamp) : ''}</small>
                                 </div>
-                                <p class="thread-bubble-text">${escapeHtml(msg.text)}</p>
+                                <p class="thread-bubble-text">${escapeHtml(msg.text || msg.message || '')}</p>
                               </div>`;
                             })
                             .join('')}

@@ -1,12 +1,26 @@
 // Modern Student Help Center view with threaded conversations and issue categorization
 
-import { icon } from '../../utils/dom.js';
+import { icon, escapeHtml } from '../../utils/dom.js';
+import { postTime } from '../../utils/formatters.js';
+import { getCurrentUser } from '../../services/auth.js';
+import { getHelpRequests } from '../../services/storage.js';
 import { sidebar, topbar } from '../../components/layout.js';
 import { refresh } from '../../events.js';
 
 export const helpCenterPage = () => {
   const app = document.querySelector('#app');
   if (!app) return;
+
+  const user = getCurrentUser();
+  const userEmail = String(user?.email || '').toLowerCase();
+  const userId = String(user?.id || '').toLowerCase();
+  const myTickets = getHelpRequests()
+    .filter(ticket =>
+      (userEmail && String(ticket.userEmail || '').toLowerCase() === userEmail) ||
+      (userId && String(ticket.studentId || ticket.student_id || '').toLowerCase() === userId)
+    )
+    .slice()
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
   app.innerHTML = `<div class="portal">
     <div class="sidebar-backdrop"></div>
@@ -86,6 +100,79 @@ export const helpCenterPage = () => {
               </div>
               <div class="help-guide-note">${icon('clock-3', 15)} Response time may vary during busy periods.</div>
             </aside>
+          </div>
+        </section>
+
+        <!-- Student Ticket History & Threaded Replies -->
+        <section class="modern-card table-section-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">My Support Inquiries</h2>
+              <p class="card-subtitle">Track coordinator responses and send follow-up replies on your submitted tickets.</p>
+            </div>
+            <span class="status-pill status-pill-info">${myTickets.length} Ticket${myTickets.length === 1 ? '' : 's'}</span>
+          </div>
+
+          <div class="help-request-list">
+            ${
+              myTickets.length
+                ? myTickets
+                    .map(ticket => {
+                      const category = ticket.category || 'General Concern';
+                      const thread = Array.isArray(ticket.thread) && ticket.thread.length
+                        ? ticket.thread
+                        : [
+                            ...(ticket.message ? [{ sender: 'student', senderName: user?.name || 'You', text: ticket.message, createdAt: ticket.createdAt }] : []),
+                            ...(ticket.adminReply ? [{ sender: 'admin', senderName: 'Scholarship Office', text: ticket.adminReply, createdAt: ticket.repliedAt || ticket.createdAt }] : [])
+                          ];
+
+                      return `<article class="help-ticket-card">
+                        <div class="help-ticket-header">
+                          <div>
+                            <h3 class="help-ticket-subject">${escapeHtml(ticket.subject)}</h3>
+                            <span class="date-cell">${ticket.createdAt ? postTime(ticket.createdAt) : 'Recently'}</span>
+                          </div>
+                          <div class="help-ticket-meta">
+                            <span class="help-category-pill" data-category="${escapeHtml(category)}">${icon('tag', 12)} ${escapeHtml(category)}</span>
+                            <span class="status-pill ${ticket.status === 'Resolved' ? 'status-pill-done' : 'status-pill-pending'}">${escapeHtml(ticket.status || 'Pending')}</span>
+                          </div>
+                        </div>
+
+                        <div class="ticket-conversation-thread">
+                          ${thread
+                            .map(msg => {
+                              const isAdmin = msg.sender === 'admin';
+                              return `<div class="thread-bubble ${isAdmin ? 'admin' : 'student'}">
+                                <div class="thread-bubble-header">
+                                  <strong>${isAdmin ? icon('shield', 13) : icon('user', 13)} ${escapeHtml(msg.senderName || (isAdmin ? 'Scholarship Office' : 'You'))}</strong>
+                                  <small>${msg.createdAt || msg.timestamp ? postTime(msg.createdAt || msg.timestamp) : ''}</small>
+                                </div>
+                                <p class="thread-bubble-text">${escapeHtml(msg.text || msg.message || '')}</p>
+                              </div>`;
+                            })
+                            .join('')}
+                        </div>
+
+                        <form class="student-followup-form" data-ticket-id="${escapeHtml(ticket.id)}" style="margin-top:12px;display:flex;gap:8px;align-items:center;">
+                          <input class="pill-input student-followup-input" type="text" maxlength="1000" placeholder="Send a follow-up message..." required style="flex:1;">
+                          <button class="secondary-pill-btn" type="submit">
+                            ${icon('send', 14)} <span>Reply</span>
+                          </button>
+                        </form>
+                      </article>`;
+                    })
+                    .join('')
+                : `<div class="empty-state-card">
+                    <div class="empty-state-icon-wrap">${icon('inbox', 26)}</div>
+                    <h3 class="empty-state-title">No Support Inquiries Yet</h3>
+                    <p class="empty-state-desc">When you submit an inquiry above, your conversation thread and coordinator replies will appear here.</p>
+                    <div class="empty-state-cta-wrap">
+                      <button type="button" class="primary-pill-btn" data-focus-ticket-form>
+                        ${icon('plus', 14)} <span>Submit Support Inquiry</span>
+                      </button>
+                    </div>
+                  </div>`
+            }
           </div>
         </section>
 

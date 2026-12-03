@@ -1046,7 +1046,7 @@ export const bind = () => {
   document.querySelectorAll('[data-view-account], [data-view-registered-profile]').forEach(button => {
     button.onclick = () => {
       const email = button.dataset.viewRegisteredProfile || button.dataset.viewAccount;
-      const account = getTermRoster().find(item => item.email === email);
+      const account = getAccounts().find(item => item.email?.toLowerCase() === email?.toLowerCase());
       if (account) {
         openStudentDetailsModal(account);
       } else {
@@ -1298,7 +1298,7 @@ export const bind = () => {
             category: 'Document Verification',
             subject,
             message,
-            thread: JSON.stringify(initialThread)
+            thread: initialThread
           });
           if (error) return showToast(`Could not submit request: ${error.message}`, 'error');
           await loadCloudWorkspace(user);
@@ -1654,7 +1654,7 @@ export const bind = () => {
     };
   });
 
-  // Student Support Inquiry Submission
+  // Student Support Inquiry Submission (Single Consolidated Handler)
   document.querySelector('#help-request-form')?.addEventListener('submit', async event => {
     event.preventDefault();
     const btn = event.target.querySelector('button[type="submit"]');
@@ -1662,8 +1662,18 @@ export const bind = () => {
     const subject = document.querySelector('#help-subject')?.value.trim();
     const message = document.querySelector('#help-message')?.value.trim();
     const user = getCurrentUser();
-    if (!user) return showToast('Please sign in to submit a support ticket.', 'warning');
+    if (!user?.email) return showToast('Please sign in to submit a support ticket.', 'warning');
     if (!subject || !message) return;
+
+    const now = new Date().toISOString();
+    const initialThread = [
+      {
+        sender: 'student',
+        senderName: user.name || user.email,
+        text: message,
+        createdAt: now
+      }
+    ];
 
     await withLoading(btn, async () => {
       try {
@@ -1676,14 +1686,15 @@ export const bind = () => {
               subject,
               message,
               category,
-              status: 'Pending'
+              status: 'Pending',
+              thread: initialThread
             });
           if (error) throw error;
           await loadCloudWorkspace(user);
         } else {
           const requests = getHelpRequests();
           const request = {
-            id: `ticket-${Date.now()}`,
+            id: `ticket-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             userEmail: user.email,
             userName: user.name || user.email,
             source: 'help-center',
@@ -1691,22 +1702,22 @@ export const bind = () => {
             subject,
             message,
             status: 'Pending',
-            createdAt: new Date().toISOString(),
-            thread: [
-              {
-                sender: 'student',
-                senderName: user.name || 'You',
-                text: message,
-                createdAt: new Date().toISOString()
-              }
-            ]
+            createdAt: now,
+            adminReply: null,
+            repliedAt: null,
+            thread: initialThread
           };
           requests.unshift(request);
           saveHelpRequests(requests);
           broadcastLocalEvent('HELP_REQUEST_CREATED', request);
         }
-        showToast('Your inquiry ticket has been submitted to scholarship coordinators.', 'success');
         helpCenterPage();
+        showToast('Your inquiry ticket has been submitted to scholarship coordinators.', 'success');
+        const feedback = document.querySelector('#help-form-feedback');
+        if (feedback) {
+          feedback.innerHTML = `<div class="help-submission-success-banner">${icon('check-circle-2', 18)} <div><strong>Inquiry Ticket Submitted Successfully</strong><p>Your ticket has been routed to the scholarship office. You can track responses below.</p></div></div>`;
+          window.lucide?.createIcons?.();
+        }
       } catch (err) {
         showToast(`Could not submit ticket: ${err.message}`, 'error');
       }
@@ -1737,27 +1748,28 @@ export const bind = () => {
 
       request.thread.push({
         sender: 'student',
-        senderName: user.name || 'You',
+        senderName: user.name || user.email,
         text,
         createdAt: now
       });
       request.status = 'Pending';
-      saveHelpRequests(requests);
 
-      if (cloudReady()) {
-        try {
-          await supabase
-            .from('help_requests')
-            .update({
-              status: 'Pending',
-              thread: JSON.stringify(request.thread)
-            })
-            .eq('id', Number(ticketId));
-        } catch (e) {
-          console.warn('Could not sync student reply to Supabase:', e);
-        }
+      const btn = form.querySelector('button[type="submit"]');
+      if (cloudReady() && !Number.isNaN(Number(ticketId))) {
+        await withLoading(btn, async () => {
+          const { error } = await supabase.rpc('rpc_student_followup_help_ticket', {
+            p_ticket_id: Number(ticketId),
+            p_message: text
+          });
+          if (error) return showToast(`Could not send reply: ${error.message}`, 'error');
+          await loadCloudWorkspace(user);
+          showToast('Follow-up message sent.', 'success');
+          helpCenterPage();
+        });
+        return;
       }
 
+      saveHelpRequests(requests);
       showToast('Follow-up message sent.', 'success');
       helpCenterPage();
     });
@@ -2204,17 +2216,35 @@ export const bind = () => {
 
   document.querySelectorAll('[data-reset-help-filter]').forEach(btn => {
     btn.onclick = () => {
-      const search = document.querySelector('#help-filter-search');
-      if (search) { search.value = ''; search.dispatchEvent(new Event('input')); }
-      const statusPill = document.querySelector('[data-help-filter="all"]');
-      if (statusPill) statusPill.click();
+      const search = document.querySelector('#help-request-search');
+      const category = document.querySelector('#help-category-filter');
+      const status = document.querySelector('#help-status-filter');
+      if (category) category.value = 'all';
+      if (status) status.value = 'all';
+      if (search) {
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+      } else {
+        category?.dispatchEvent(new Event('change'));
+      }
     };
   });
 
   document.querySelectorAll('[data-reset-registered-search]').forEach(btn => {
     btn.onclick = () => {
-      const search = document.querySelector('#registered-search');
-      if (search) { search.value = ''; search.dispatchEvent(new Event('input')); }
+      const search = document.querySelector('#registered-account-search');
+      const school = document.querySelector('#registered-school-filter');
+      const year = document.querySelector('#registered-year-filter');
+      const classification = document.querySelector('#registered-scholarship-filter');
+      if (school) school.value = 'all';
+      if (year) year.value = 'all';
+      if (classification) classification.value = 'all';
+      if (search) {
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+      } else {
+        school?.dispatchEvent(new Event('change'));
+      }
     };
   });
 
@@ -2316,118 +2346,6 @@ export const bind = () => {
       document.querySelectorAll('[data-category-filter]').forEach(btn => btn.classList.toggle('active', btn === button));
       filterScholarships();
     };
-  });
-
-  document.querySelector('#help-request-form')?.addEventListener('submit', async event => {
-    event.preventDefault();
-    const btn = event.target.querySelector('button[type="submit"]');
-    const user = getCurrentUser();
-    const category = document.querySelector('#help-category')?.value || 'General Concern';
-    const subject = document.querySelector('#help-subject')?.value.trim();
-    const message = document.querySelector('#help-message')?.value.trim();
-    if (!user?.email || !subject || !message) return;
-    const now = new Date().toISOString();
-    const initialThread = [
-      {
-        sender: 'student',
-        senderName: user.name || user.email,
-        text: message,
-        createdAt: now
-      }
-    ];
-
-    if (cloudReady()) {
-      await withLoading(btn, async () => {
-        const { error } = await supabase.from('help_requests').insert({
-          student_id: user.id,
-          source: 'help-center',
-          subject,
-          message,
-          category,
-          thread: JSON.stringify(initialThread)
-        });
-        if (error) return showToast(`Could not send your request: ${error.message}`, 'error');
-        await loadCloudWorkspace(user);
-        helpCenterPage();
-        showToast('Inquiry ticket submitted successfully.', 'success');
-        const feedback = document.querySelector('#help-form-feedback');
-        if (feedback) {
-          feedback.innerHTML = `<div class="help-submission-success-banner">${icon('check-circle-2', 18)} <div><strong>Inquiry Ticket Submitted Successfully</strong><p>Your ticket has been routed to the scholarship office. You can track responses below.</p></div></div>`;
-        }
-      });
-      return;
-    }
-
-    const requests = getHelpRequests();
-    requests.push({
-      id: `help-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      userEmail: user.email,
-      userName: user.name || user.email,
-      source: 'help-center',
-      category,
-      subject,
-      message,
-      createdAt: now,
-      status: 'Pending',
-      adminReply: null,
-      repliedAt: null,
-      thread: initialThread
-    });
-    saveHelpRequests(requests);
-    broadcastLocalEvent('HELP_REQUEST_CREATED', requests.at(-1));
-    helpCenterPage();
-    showToast('Inquiry ticket submitted successfully.', 'success');
-    const feedback = document.querySelector('#help-form-feedback');
-    if (feedback) {
-      feedback.innerHTML = `<div class="help-submission-success-banner">${icon('check-circle-2', 18)} <div><strong>Inquiry Ticket Submitted Successfully</strong><p>Your ticket has been routed to the scholarship office. You can track responses below.</p></div></div>`;
-    }
-  });
-
-  document.querySelectorAll('.student-followup-form').forEach(form => {
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      const ticketId = form.dataset.ticketId;
-      const input = form.querySelector('.student-followup-input');
-      const text = input?.value.trim();
-      if (!text) return;
-      const user = getCurrentUser();
-      if (!user) return;
-      const now = new Date().toISOString();
-      const requests = getHelpRequests();
-      const ticket = requests.find(item => String(item.id) === String(ticketId));
-      if (!ticket) return;
-
-      ticket.thread = Array.isArray(ticket.thread) && ticket.thread.length
-        ? ticket.thread
-        : [
-            ...(ticket.message ? [{ sender: 'student', senderName: ticket.userName || 'You', text: ticket.message, createdAt: ticket.createdAt }] : []),
-            ...(ticket.adminReply ? [{ sender: 'admin', senderName: 'Administration', text: ticket.adminReply, createdAt: ticket.repliedAt || ticket.createdAt }] : [])
-          ];
-
-      ticket.thread.push({
-        sender: 'student',
-        senderName: user.name || user.email,
-        text,
-        createdAt: now
-      });
-      ticket.status = 'Pending';
-
-      const btn = form.querySelector('button[type="submit"]');
-      if (cloudReady()) {
-        await withLoading(btn, async () => {
-          const { error } = await supabase
-            .from('help_requests')
-            .update({ status: 'Pending', thread: JSON.stringify(ticket.thread) })
-            .eq('id', Number(ticketId));
-          if (error) return showToast(`Could not send reply: ${error.message}`, 'error');
-          await loadCloudWorkspace(user);
-        });
-      } else {
-        saveHelpRequests(requests);
-      }
-      showToast('Follow-up message sent successfully.', 'success');
-      helpCenterPage();
-    });
   });
 
   document.querySelector('#scholarship-form')?.addEventListener('submit', async event => {
