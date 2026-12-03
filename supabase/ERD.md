@@ -52,3 +52,16 @@ erDiagram
 ## Normalization
 
 The schema follows Third Normal Form (3NF). Each table holds one concept, non-key values depend on its primary key, and many-to-many relationships use junction tables. This prevents duplicate student, scholarship, requirement, and reaction information.
+
+## Database Objects (Indexing, Functions, Transactions, Stored Procedures)
+
+All database objects are defined in [supabase/schema.sql](schema.sql) and [supabase/migrations/20261203_indexing_functions_transactions_procedures.sql](migrations/20261203_indexing_functions_transactions_procedures.sql):
+
+- **Indexes (19 explicit indexes)**: Foreign-key and query-filter indexes across `profiles`, `scholar_term_records`, `scholarships`, `requirements`, `applications`, `application_requirements`, `announcements`, `announcement_reactions`, `help_requests`, `renewal_documents`, and `notifications`.
+- **Functions**:
+  - Trigger & RLS functions: `handle_new_user()`, `is_admin()`, `guard_student_managed_fields()`, `guard_student_insert_fields()`, `set_updated_at()`, `sync_student_renewal_status()`.
+  - Reporting/query functions: `get_term_roster_summary(p_academic_year, p_semester)`, `get_student_renewal_progress(p_student_id, p_academic_year, p_semester)`.
+  - Transactional RPC wrappers (`rpc_*`): `rpc_review_application`, `rpc_review_renewal_document`, `rpc_reply_help_ticket`, `rpc_advance_academic_term`, `rpc_publish_announcement`, `rpc_submit_application`.
+- **Stored Procedures (`CALL ...`)**:
+  - `sp_review_application`, `sp_review_renewal_document`, `sp_reply_help_ticket`, `sp_advance_academic_term`, `sp_publish_announcement`, `sp_submit_application`.
+- **Transactions**: Each `sp_*` procedure runs atomically inside a single PostgreSQL transaction (either standalone via `BEGIN; CALL public.sp_...(...); COMMIT;` or invoked through its `rpc_*` wrapper), rolling back all table changes if any step fails.

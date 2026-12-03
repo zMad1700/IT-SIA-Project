@@ -21,7 +21,8 @@ export const supabase =
 export const cloudReady = () => {
   if (!supabase) return false;
   try {
-    const user = JSON.parse(localStorage.getItem('scholarHubCurrentUser') || 'null');
+    const raw = localStorage.getItem('scholarHubCurrentUser') || sessionStorage.getItem('scholarHubCurrentUser');
+    const user = JSON.parse(raw || 'null');
     return Boolean(user?.id);
   } catch {
     return false;

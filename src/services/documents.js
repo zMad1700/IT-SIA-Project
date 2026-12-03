@@ -294,19 +294,17 @@ export const reviewRenewalDocument = async ({
   if (index === -1) throw new Error('Document record not found.');
   const targetDoc = allDocs[index];
 
-  // 1. Update document in Cloud Supabase if available
-  if (cloudReady() && typeof docId === 'number') {
-    const { error } = await supabase
-      .from('renewal_documents')
-      .update({
-        status,
-        reviewer_notes: reviewerNotes || null,
-        reviewed_at: reviewedAt,
-        reviewer_id: reviewerUser?.id || null
-      })
-      .eq('id', docId);
-
+  // 1. Atomic Cloud Transaction via RPC (updates renewal_documents, profiles.requirements_status, and notifications)
+  const isCloudDoc = cloudReady() && typeof docId === 'number';
+  let cloudRequirementsStatus = null;
+  if (isCloudDoc) {
+    const { data: rpcResult, error } = await supabase.rpc('rpc_review_renewal_document', {
+      p_doc_id: docId,
+      p_status: status,
+      p_reviewer_notes: reviewerNotes || null
+    });
     if (error) throw new Error(`Could not save review status: ${error.message}`);
+    cloudRequirementsStatus = rpcResult?.requirements_status || null;
   }
 
   // 2. Update Local Document Cache
@@ -319,7 +317,7 @@ export const reviewRenewalDocument = async ({
   };
   saveRenewalDocs(allDocs);
 
-  // 3. Re-evaluate student's overall requirements status
+  // 3. Re-evaluate student's overall requirements status in local cache
   const accounts = getAccounts();
   const studentIndex = accounts.findIndex(account =>
     (targetDoc.student_id && String(account.id) === String(targetDoc.student_id)) ||
@@ -340,25 +338,16 @@ export const reviewRenewalDocument = async ({
     const approvedRequired = ['COG', 'COR', 'Student ID'].every(type =>
       userAllDocs.some(doc => doc.document_type === type && doc.status === 'Approved')
     );
-    const newRequirementsStatus = approvedRequired ? 'Complete' : 'Lacking';
+    const newRequirementsStatus = cloudRequirementsStatus || (approvedRequired ? 'Complete' : 'Lacking');
 
     accounts[studentIndex] = {
       ...student,
       requirementsStatus: newRequirementsStatus
     };
     saveAccounts(accounts);
-
-    // Sync cloud profile if active
-    if (cloudReady() && student.id) {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ requirements_status: newRequirementsStatus })
-        .eq('id', student.id);
-      if (error) throw new Error(`Document was reviewed, but the requirements summary could not be updated: ${error.message}`);
-    }
   }
 
-  // 4. Dispatch In-App Notification to Student
+  // 4. Dispatch In-App Notification locally (cloud notification was already inserted atomically by rpc_review_renewal_document)
   if (studentEmail) addNotification({
     type: status === 'Approved' ? 'verified' : 'warning',
     title: `Document ${status}: ${targetDoc.document_type}`,
@@ -368,7 +357,8 @@ export const reviewRenewalDocument = async ({
         ? `Your ${targetDoc.document_type} has been officially verified and approved.`
         : `Your ${targetDoc.document_type} was not approved. Please re-upload a clear copy.`,
     targetEmail: studentEmail,
-    priority: status === 'Approved' ? 'normal' : 'high'
+    priority: status === 'Approved' ? 'normal' : 'high',
+    persistCloud: !isCloudDoc
   });
 
   broadcastLocalEvent('RENEWAL_DOCUMENT_UPDATED', allDocs[index]);

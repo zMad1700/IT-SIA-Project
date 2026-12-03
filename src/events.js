@@ -1385,27 +1385,16 @@ export const bind = () => {
 
     if (cloudReady()) {
       await withLoading(btn, async () => {
-        const { error } = await supabase.from('announcements').insert({
-          author_id: user.id,
-          message,
-          category,
-          target_school: targetSchool,
-          pinned
+        const { data: rpcData, error } = await supabase.rpc('rpc_publish_announcement', {
+          p_message: message,
+          p_category: category,
+          p_target_school: targetSchool,
+          p_pinned: pinned
         });
         if (error) return showToast(`Could not post announcement: ${error.message}`, 'error');
-        const notificationResult = await createPersistentStudentNotification({
-          type: 'announcement',
-          title: pinned ? `[PINNED] ${category}` : category,
-          message: message.slice(0, 110) + (message.length > 110 ? '...' : ''),
-          targetSchool,
-          priority: pinned ? 'high' : 'normal'
-        });
         await loadCloudWorkspace(user);
-        if (notificationResult.error) {
-          showToast(`Announcement posted, but student notifications could not be saved: ${notificationResult.error.message}`, 'warning');
-        } else {
-          showToast(`Campus advisory posted. ${notificationResult.recipientCount} student notification${notificationResult.recipientCount === 1 ? '' : 's'} sent.`, 'success');
-        }
+        const recipientCount = Number(rpcData?.recipient_count || 0);
+        showToast(`Campus advisory posted. ${recipientCount} student notification${recipientCount === 1 ? '' : 's'} sent.`, 'success');
         refreshAdminAnnouncementView();
       });
       return;
@@ -1842,34 +1831,13 @@ export const bind = () => {
     const applicantEmail = applicant?.email || application.student_id;
 
     if (cloudReady()) {
-      const updatePayload = {
-        status,
-        reviewed_by: user?.id || null,
-        reviewed_at: new Date().toISOString()
-      };
-      if (remarks) updatePayload.reviewer_notes = remarks;
-      const { error } = await supabase
-        .from('applications')
-        .update(updatePayload)
-        .eq('id', Number(application.id));
+      const { error } = await supabase.rpc('rpc_review_application', {
+        p_application_id: Number(application.id),
+        p_status: status,
+        p_reviewer_notes: remarks || null
+      });
       if (error) {
         return showToast(`Could not update application: ${error.message}`, 'error');
-      }
-      if (status === 'Approved') {
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .update({ scholarship_status: 'Scholar', scholar_status: 'Active', scholar_type: 'Old scholar' })
-          .eq('id', application.student_id);
-        if (profileError) showToast(`Application approved, but roster update failed: ${profileError.message}`, 'warning');
-      }
-      if (applicantEmail) {
-        addNotification({
-          type: 'application',
-          title: status === 'Approved' ? 'Scholarship Grant Approved!' : status === 'Rejected' ? 'Application Decision Update' : 'Document Resubmission Requested',
-          message: remarks ? `Status updated to ${status}. Coordinator notes: "${remarks}"` : `Your scholarship application status is now ${status}.`,
-          targetEmail: applicantEmail,
-          priority: status === 'Approved' ? 'high' : 'normal'
-        });
       }
       await loadCloudWorkspace(user);
       showToast(`Application marked as ${status}.`, 'success');
@@ -2271,33 +2239,10 @@ export const bind = () => {
       openApplicationModal(program, user, async ({ gwa, income, statement, fileName, fileData }) => {
         if (cloudReady()) {
           const scholarshipId = Number(program.id);
-          const { data: application, error } = await supabase
-            .from('applications')
-            .insert({
-              student_id: user.id,
-              scholarship_id: scholarshipId,
-              status: 'Submitted',
-              submitted_at: new Date().toISOString()
-            })
-            .select()
-            .single();
-          if (error) return showToast(`Could not submit application: ${error.message}`, 'error');
-          const { data: requirements, error: requirementsError } = await supabase
-            .from('requirements')
-            .select('id')
-            .eq('scholarship_id', scholarshipId);
-          if (!requirementsError && requirements?.length) {
-            await supabase
-              .from('application_requirements')
-              .insert(requirements.map(requirement => ({ application_id: application.id, requirement_id: requirement.id })));
-          }
-          addNotification({
-            type: 'application',
-            title: 'Scholarship Application Submitted',
-            message: `Your application for "${program.title}" has been received and is under administrative review.`,
-            targetEmail: user.email,
-            priority: 'normal'
+          const { error } = await supabase.rpc('rpc_submit_application', {
+            p_scholarship_id: scholarshipId
           });
+          if (error) return showToast(`Could not submit application: ${error.message}`, 'error');
           await loadCloudWorkspace(user);
           showToast('Your scholarship application has been successfully submitted!', 'success');
           return scholarshipsPage();
@@ -3047,17 +2992,14 @@ export const bind = () => {
       request.status = 'Resolved';
 
       const btn = form.querySelector('button[type="submit"]');
-      if (cloudReady()) {
+      const isCloudTicket = cloudReady() && !Number.isNaN(Number(id));
+      if (isCloudTicket) {
         await withLoading(btn, async () => {
-          const { error } = await supabase.from('help_requests').update({
-            admin_reply: reply,
-            replied_by: getCurrentUser().id,
-            replied_at: now,
-            status: 'Resolved',
-            resolved_by: getCurrentUser().id,
-            resolved_at: now,
-            thread: JSON.stringify(request.thread)
-          }).eq('id', Number(id));
+          const { error } = await supabase.rpc('rpc_reply_help_ticket', {
+            p_ticket_id: Number(id),
+            p_reply: reply,
+            p_status: 'Resolved'
+          });
           if (error) return showToast(`Could not send reply: ${error.message}`, 'error');
           await loadCloudWorkspace(getCurrentUser());
         });
@@ -3065,13 +3007,14 @@ export const bind = () => {
         saveHelpRequests(requests);
       }
 
-      // Dispatch in-app notification to student
+      // Dispatch local in-app notification cache (cloud notification inserted atomically by rpc_reply_help_ticket)
       addNotification({
         type: 'help',
         title: `Support Ticket Updated: ${request.subject}`,
         message: `Admin reply: "${reply.slice(0, 100)}${reply.length > 100 ? '...' : ''}"`,
         targetEmail: request.userEmail,
-        priority: 'normal'
+        priority: 'normal',
+        persistCloud: !isCloudTicket
       });
 
       showToast('Support ticket response sent successfully.', 'success');

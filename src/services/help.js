@@ -129,22 +129,17 @@ export const replyHelpTicket = async ({
   if (index === -1) throw new Error('Support ticket not found.');
   const targetTicket = allTickets[index];
 
-  // 1. Cloud Supabase Update
+  // 1. Atomic Cloud Supabase RPC Transaction (updates help_requests and inserts notification)
   const numericId = Number(ticketId);
-  if (cloudReady() && !isNaN(numericId)) {
-    const { error } = await supabase
-      .from('help_requests')
-      .update({
-        admin_reply: replyMessage.trim(),
-        reply_at: replyAt,
-        status,
-        replied_by: adminUser?.id || null,
-        resolved_at: status === 'Resolved' ? replyAt : null,
-        resolved_by: status === 'Resolved' ? (adminUser?.id || null) : null
-      })
-      .eq('id', numericId);
+  const isCloudTicket = cloudReady() && !isNaN(numericId);
+  if (isCloudTicket) {
+    const { error } = await supabase.rpc('rpc_reply_help_ticket', {
+      p_ticket_id: numericId,
+      p_reply: replyMessage.trim(),
+      p_status: status
+    });
 
-    if (error) console.warn('Supabase help reply error:', error.message);
+    if (error) console.warn('Supabase help reply RPC error:', error.message);
   }
 
   // 2. Local Fallback Update
@@ -158,13 +153,14 @@ export const replyHelpTicket = async ({
   };
   saveHelpRequests(allTickets);
 
-  // 3. Dispatch High-Priority Notification to Student
+  // 3. Dispatch High-Priority Notification to Student (skip cloud duplicate if RPC succeeded)
   addNotification({
     type: 'help',
     title: `Admin Response: ${targetTicket.subject}`,
     message: `Administrator replied: "${replyMessage.trim()}"`,
     targetEmail: targetTicket.userEmail,
-    priority: 'high'
+    priority: 'high',
+    persistCloud: !isCloudTicket
   });
 
   broadcastLocalEvent('HELP_REQUEST_REPLIED', allTickets[index]);

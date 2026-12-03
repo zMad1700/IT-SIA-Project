@@ -614,7 +614,8 @@ const persistNotificationToCloud = async notification => {
   if (!supabase) return;
   let account;
   try {
-    account = JSON.parse(localStorage.getItem('scholarHubCurrentUser') || 'null');
+    const raw = localStorage.getItem('scholarHubCurrentUser') || sessionStorage.getItem('scholarHubCurrentUser');
+    account = JSON.parse(raw || 'null');
   } catch {
     return;
   }

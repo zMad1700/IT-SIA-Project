@@ -253,33 +253,26 @@ export const createNextAcademicTerm = () => {
       } : account;
     }));
     if (supabase) {
-      const cloudSnapshots = record.records
-        .filter(item => item.studentId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.studentId))
-      (async () => {
-        for (let index = 0; index < cloudSnapshots.length; index += 25) {
-          const results = await Promise.all(cloudSnapshots.slice(index, index + 25).map(item =>
-            supabase.from('profiles').update({
-              school: item.school || null,
-              year_level: item.yearLevel || null,
-              course: item.course || null,
-              scholar_type: item.scholarType,
-              scholar_status: item.scholarStatus,
-              requirements_status: item.requirementsStatus,
-              graduated_at: item.graduatedAt || null
-            }).eq('id', item.studentId)
-          ));
-          const failure = results.find(({ error }) => error)?.error;
-          if (failure) {
-            console.warn('Term was created, but some current profiles did not advance:', failure.message);
-            break;
-          }
+      supabase.rpc('rpc_advance_academic_term', {
+        p_source_year: source.academicYear,
+        p_source_sem: source.semester,
+        p_target_year: record.academicYear,
+        p_target_sem: record.semester
+      }).then(({ error }) => {
+        if (error) {
+          console.warn('Atomic term advance RPC fell back to batch sync:', error.message);
+          syncCloudRecords(record.records
+            .filter(item => item.studentId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.studentId))
+            .map(item => toCloudRecord(record, item)));
         }
-      })();
+      });
     }
   }
-  syncCloudRecords(record.records
-    .filter(item => item.studentId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.studentId))
-    .map(item => toCloudRecord(record, item)));
+  if (!supabase || !advancesCurrentRoster) {
+    syncCloudRecords(record.records
+      .filter(item => item.studentId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.studentId))
+      .map(item => toCloudRecord(record, item)));
+  }
   return { term: record, alreadyExists: false };
 };
 
