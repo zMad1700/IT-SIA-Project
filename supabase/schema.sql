@@ -410,9 +410,18 @@ begin
   end if;
 end $$;
 
-insert into storage.buckets (id, name, public)
-values ('renewal-documents', 'renewal-documents', false)
-on conflict (id) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'renewal-documents',
+  'renewal-documents',
+  false,
+  2097152,
+  array['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
+)
+on conflict (id) do update
+set public = false,
+    file_size_limit = 2097152,
+    allowed_mime_types = array['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 drop policy if exists "Renewal docs: student upload" on storage.objects;
 drop policy if exists "Renewal docs: student read own" on storage.objects;
 drop policy if exists "Renewal docs: admin all" on storage.objects;

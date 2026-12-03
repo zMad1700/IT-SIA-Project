@@ -187,8 +187,14 @@ const getLocallyApprovedExcelImports = () => {
   }
 };
 
+const isOfflineDemoMode = () => Boolean(import.meta.env.DEV && !supabase);
+
 const mergeDemoAccountsWithinSchoolLimit = accounts => {
-  const list = accounts.map(account => {
+  const source = Array.isArray(accounts) ? accounts : [];
+  if (!isOfflineDemoMode()) {
+    return source.filter(account => account && !String(account.id || '').startsWith('demo-'));
+  }
+  const list = source.map(account => {
     if (!account?.id?.startsWith('demo-')) return account;
     if (account.scholarStatus === 'Old scholar') {
       const stableKey = `${account.id}${account.email || ''}`;
@@ -248,7 +254,7 @@ export const getAccounts = () => {
   }
 
   if (!Array.isArray(list) || !list.length) {
-    list = mergeDemoAccountsWithinSchoolLimit(DEFAULT_DEMO_ACCOUNTS);
+    list = isOfflineDemoMode() ? mergeDemoAccountsWithinSchoolLimit(DEFAULT_DEMO_ACCOUNTS) : [];
   } else {
     const emailIndexMap = new Map();
     list.forEach((acc, idx) => {
@@ -256,12 +262,14 @@ export const getAccounts = () => {
     });
 
     list = mergeDemoAccountsWithinSchoolLimit(list);
-    DEFAULT_DEMO_ACCOUNTS.forEach(demo => {
-      const existingIdx = emailIndexMap.get(demo.email.toLowerCase());
-      if (existingIdx !== undefined && !list[existingIdx].password) {
-        list[existingIdx] = { ...demo, ...list[existingIdx], password: demo.password };
-      }
-    });
+    if (isOfflineDemoMode()) {
+      DEFAULT_DEMO_ACCOUNTS.forEach(demo => {
+        const existingIdx = emailIndexMap.get(demo.email.toLowerCase());
+        if (existingIdx !== undefined && !list[existingIdx].password) {
+          list[existingIdx] = { ...demo, ...list[existingIdx], password: demo.password };
+        }
+      });
+    }
   }
 
   accountsCache = list;
@@ -275,12 +283,14 @@ export const saveAccounts = accounts => {
     if (acc && acc.email) emailIndexMap.set(acc.email.toLowerCase(), idx);
   });
 
-  DEFAULT_DEMO_ACCOUNTS.forEach(demo => {
-    const existingIdx = emailIndexMap.get(demo.email.toLowerCase());
-    if (existingIdx !== undefined && !list[existingIdx].password) {
-      list[existingIdx] = { ...demo, ...list[existingIdx], password: demo.password };
-    }
-  });
+  if (isOfflineDemoMode()) {
+    DEFAULT_DEMO_ACCOUNTS.forEach(demo => {
+      const existingIdx = emailIndexMap.get(demo.email.toLowerCase());
+      if (existingIdx !== undefined && !list[existingIdx].password) {
+        list[existingIdx] = { ...demo, ...list[existingIdx], password: demo.password };
+      }
+    });
+  }
 
   accountsCache = list;
   try {
@@ -299,12 +309,14 @@ export const setAccountsCache = accounts => {
     list.forEach((acc, idx) => {
       if (acc && acc.email) emailIndexMap.set(acc.email.toLowerCase(), idx);
     });
-    DEFAULT_DEMO_ACCOUNTS.forEach(demo => {
-      const existingIdx = emailIndexMap.get(demo.email.toLowerCase());
-      if (existingIdx !== undefined && !list[existingIdx].password) {
-        list[existingIdx] = { ...demo, ...list[existingIdx], password: demo.password };
-      }
-    });
+    if (isOfflineDemoMode()) {
+      DEFAULT_DEMO_ACCOUNTS.forEach(demo => {
+        const existingIdx = emailIndexMap.get(demo.email.toLowerCase());
+        if (existingIdx !== undefined && !list[existingIdx].password) {
+          list[existingIdx] = { ...demo, ...list[existingIdx], password: demo.password };
+        }
+      });
+    }
     accountsCache = list;
   } else {
     accountsCache = mergeDemoAccountsWithinSchoolLimit(getLocallyApprovedExcelImports());
@@ -358,15 +370,16 @@ export const getApplicationsCache = () => {
   try {
     const raw = localStorage.getItem('scholarHubApplications');
     if (!raw) {
+      if (!isOfflineDemoMode()) return [];
       localStorage.setItem('scholarHubApplications', JSON.stringify(DEFAULT_DEMO_APPLICATIONS));
       applicationsCache = DEFAULT_DEMO_APPLICATIONS;
       return DEFAULT_DEMO_APPLICATIONS;
     }
     const apps = JSON.parse(raw);
-    applicationsCache = Array.isArray(apps) && apps.length ? apps : DEFAULT_DEMO_APPLICATIONS;
+    applicationsCache = Array.isArray(apps) && apps.length ? apps : (isOfflineDemoMode() ? DEFAULT_DEMO_APPLICATIONS : []);
     return applicationsCache;
   } catch {
-    return DEFAULT_DEMO_APPLICATIONS;
+    return isOfflineDemoMode() ? DEFAULT_DEMO_APPLICATIONS : [];
   }
 };
 
@@ -439,13 +452,14 @@ export const getAnnouncements = () => {
   try {
     const raw = localStorage.getItem('scholarHubAnnouncements');
     if (!raw) {
+      if (!isOfflineDemoMode()) return [];
       localStorage.setItem('scholarHubAnnouncements', JSON.stringify(DEFAULT_ANNOUNCEMENTS));
       return DEFAULT_ANNOUNCEMENTS;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : DEFAULT_ANNOUNCEMENTS;
+    return Array.isArray(parsed) ? parsed : (isOfflineDemoMode() ? DEFAULT_ANNOUNCEMENTS : []);
   } catch {
-    return DEFAULT_ANNOUNCEMENTS;
+    return isOfflineDemoMode() ? DEFAULT_ANNOUNCEMENTS : [];
   }
 };
 
@@ -506,13 +520,14 @@ export const getHelpRequests = () => {
   try {
     const raw = localStorage.getItem('scholarHubHelpRequests');
     if (!raw) {
+      if (!isOfflineDemoMode()) return [];
       localStorage.setItem('scholarHubHelpRequests', JSON.stringify(DEFAULT_HELP_REQUESTS));
       return DEFAULT_HELP_REQUESTS;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length ? parsed : DEFAULT_HELP_REQUESTS;
+    return Array.isArray(parsed) && parsed.length ? parsed : (isOfflineDemoMode() ? DEFAULT_HELP_REQUESTS : []);
   } catch {
-    return DEFAULT_HELP_REQUESTS;
+    return isOfflineDemoMode() ? DEFAULT_HELP_REQUESTS : [];
   }
 };
 

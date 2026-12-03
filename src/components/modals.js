@@ -1,6 +1,6 @@
 // Modals and dialog components in modern SaaS theme
 
-import { icon, escapeHtml, userAvatar } from '../utils/dom.js';
+import { icon, escapeHtml, userAvatar, sanitizeMediaUrl } from '../utils/dom.js';
 import { schools } from '../config/constants.js';
 import { supabase } from '../services/supabase.js';
 import { getAccounts, saveAccounts } from '../services/storage.js';
@@ -575,16 +575,19 @@ export const openApplicationInspectionModal = (application, applicant, program, 
                     </div>
                   </div>
                   <div style="display:flex;gap:4px;flex-shrink:0;">
-                    ${doc.data ? `
+                    ${(() => {
+                      const safeDocUrl = sanitizeMediaUrl(doc.data, true);
+                      return safeDocUrl ? `
                       <button type="button" class="secondary-pill-btn" data-preview-doc-idx="${i}" style="padding:4px 9px;font-size:11px;">
                         ${icon('eye', 12)} View
                       </button>
-                      <a href="${escapeHtml(doc.data)}" download="${escapeHtml(doc.name)}" class="secondary-pill-btn" style="padding:4px 9px;font-size:11px;" title="Download file">
+                      <a href="${escapeHtml(safeDocUrl)}" download="${escapeHtml(doc.name)}" rel="noopener noreferrer" class="secondary-pill-btn" style="padding:4px 9px;font-size:11px;" title="Download file">
                         ${icon('download', 12)}
                       </a>
                     ` : `
                       <span class="status-pill status-pill-info" style="font-size:10.5px;">Recorded</span>
-                    `}
+                    `;
+                    })()}
                   </div>
                 </div>
               `).join('')}
@@ -656,10 +659,13 @@ export const openApplicationInspectionModal = (application, applicant, program, 
         return;
       }
       previewWrap.dataset.currentIdx = String(idx);
-      if (doc.data.startsWith('data:image/')) {
-        previewWrap.innerHTML = `<img src="${escapeHtml(doc.data)}" class="inspection-doc-preview-img" alt="${escapeHtml(doc.name)}">`;
+      const safeDocUrl = sanitizeMediaUrl(doc.data, true);
+      if (!safeDocUrl) {
+        previewWrap.innerHTML = `<p style="padding:12px;color:var(--muted);">Preview unavailable for this file format.</p>`;
+      } else if (/^data:image\//i.test(safeDocUrl)) {
+        previewWrap.innerHTML = `<img src="${escapeHtml(safeDocUrl)}" class="inspection-doc-preview-img" alt="${escapeHtml(doc.name)}">`;
       } else {
-        previewWrap.innerHTML = `<iframe src="${escapeHtml(doc.data)}" style="width:100%;height:380px;border:none;background:#fff;" title="${escapeHtml(doc.name)}"></iframe>`;
+        previewWrap.innerHTML = `<iframe src="${escapeHtml(safeDocUrl)}" sandbox="allow-same-origin" style="width:100%;height:380px;border:none;background:#fff;" title="${escapeHtml(doc.name)}"></iframe>`;
       }
       previewWrap.hidden = false;
     };

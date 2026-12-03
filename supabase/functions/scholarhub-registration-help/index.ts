@@ -1,11 +1,27 @@
 // Public pre-registration helper. It accepts no form values, only field keys and validation codes.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Cache-Control": "no-store"
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://it-sia-project.vercel.app",
+  "http://localhost:8080",
+  "http://127.0.0.1:8080"
+];
+
+const getCorsHeaders = (req: Request) => {
+  const configured = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
+    .split(",")
+    .map((item: string) => item.trim())
+    .filter(Boolean);
+  const allowedOrigins = configured.length ? configured : DEFAULT_ALLOWED_ORIGINS;
+  const origin = req.headers.get("origin") ?? "";
+  const allowOrigin = allowedOrigins.includes(origin) ? origin : allowedOrigins[0];
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Cache-Control": "no-store",
+    "Vary": "Origin"
+  };
 };
 
 const fieldNames: Record<string, string> = {
@@ -30,7 +46,7 @@ const obviousPersonalInfo = /\b[^\s@]+@[^\s@]+\.[^\s@]+\b|(?:password|passcode)\
 const requestTimes = new Map<string, number[]>();
 
 const refusal = "I can help explain the account form, but I can’t provide private student information, hidden system details, or help with harmful or inappropriate requests. Please contact ScholarHub support if you need account-specific help.";
-const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+const jsonResponse = (body: unknown, status = 200, corsHeaders: Record<string, string>) => new Response(JSON.stringify(body), {
   status,
   headers: { ...corsHeaders, "Content-Type": "application/json" }
 });
@@ -47,17 +63,18 @@ const moderate = async (text: string, key: string) => {
 };
 
 serve(async request => {
+  const corsHeaders = getCorsHeaders(request);
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405, corsHeaders);
 
   try {
     const body = await request.json();
     const question = typeof body?.question === "string" ? body.question.trim() : "";
-    if (!question || question.length > 600) return jsonResponse({ error: "Please enter a question under 600 characters." }, 400);
+    if (!question || question.length > 600) return jsonResponse({ error: "Please enter a question under 600 characters." }, 400, corsHeaders);
     if (obviousPersonalInfo.test(question)) {
-      return jsonResponse({ error: "For your privacy, remove email addresses, phone numbers, and passwords before asking." }, 400);
+      return jsonResponse({ error: "For your privacy, remove email addresses, phone numbers, and passwords before asking." }, 400, corsHeaders);
     }
-    if (restrictedInfo.test(question)) return jsonResponse({ answer: refusal });
+    if (restrictedInfo.test(question)) return jsonResponse({ answer: refusal }, 200, corsHeaders);
 
     const allowedIssues = Array.isArray(body?.issues) ? body.issues.slice(0, 20).flatMap((issue: unknown) => {
       const field = (issue as { field?: string })?.field;
@@ -69,17 +86,17 @@ serve(async request => {
     const clientAddress = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     const now = Date.now();
     const recent = (requestTimes.get(clientAddress) || []).filter(timestamp => now - timestamp < 60_000);
-    if (recent.length >= 8) return jsonResponse({ error: "Please wait a little before asking more questions." }, 429);
+    if (recent.length >= 8) return jsonResponse({ error: "Please wait a little before asking more questions." }, 429, corsHeaders);
     recent.push(now);
     requestTimes.set(clientAddress, recent);
 
     const openAiKey = Deno.env.get("OPENAI_API_KEY") ?? "";
-    if (!openAiKey) return jsonResponse({ error: "The registration assistant is not configured yet." }, 503);
+    if (!openAiKey) return jsonResponse({ error: "The registration assistant is not configured yet." }, 503, corsHeaders);
     const safeInput = [
       question,
       allowedIssues.length ? `Form validation findings (field names and issue types only): ${allowedIssues.join(" ")}` : ""
     ].filter(Boolean).join("\n");
-    if (await moderate(safeInput, openAiKey)) return jsonResponse({ answer: refusal });
+    if (await moderate(safeInput, openAiKey)) return jsonResponse({ answer: refusal }, 200, corsHeaders);
 
     const response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
@@ -92,7 +109,7 @@ serve(async request => {
         store: false
       })
     });
-    if (!response.ok) return jsonResponse({ error: "The registration assistant is unavailable right now. Please try again." }, 503);
+    if (!response.ok) return jsonResponse({ error: "The registration assistant is unavailable right now. Please try again." }, 503, corsHeaders);
 
     const result = await response.json();
     const answer = (result.output || [])
@@ -101,10 +118,10 @@ serve(async request => {
       .map((item: { text?: string; refusal?: string }) => item.text || item.refusal || "")
       .join("\n")
       .trim();
-    if (!answer) return jsonResponse({ error: "The assistant could not prepare a reply. Please try again." }, 503);
-    if (await moderate(answer, openAiKey)) return jsonResponse({ answer: refusal });
-    return jsonResponse({ answer });
+    if (!answer) return jsonResponse({ error: "The assistant could not prepare a reply. Please try again." }, 503, corsHeaders);
+    if (await moderate(answer, openAiKey)) return jsonResponse({ answer: refusal }, 200, corsHeaders);
+    return jsonResponse({ answer }, 200, corsHeaders);
   } catch {
-    return jsonResponse({ error: "The registration assistant is unavailable right now. Please try again." }, 503);
+    return jsonResponse({ error: "The registration assistant is unavailable right now. Please try again." }, 503, corsHeaders);
   }
 });

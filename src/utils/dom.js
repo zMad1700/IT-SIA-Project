@@ -9,12 +9,23 @@ export const escapeHtml = value =>
     "'": '&#39;'
   })[char]);
 
+export const sanitizeMediaUrl = (value, allowPdf = false) => {
+  const url = String(value || '').trim();
+  if (!url) return '';
+  if (/^https:\/\//i.test(url) || /^blob:/i.test(url)) return url;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(url)) return url;
+  if (allowPdf && /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/i.test(url)) return url;
+  return '';
+};
+
 export const icon = (name, size = 18) => `<i data-lucide="${name}" width="${size}" height="${size}"></i>`;
 
 export const displayName = user => escapeHtml(user?.name || 'Student');
 
-export const userAvatar = (user, className = 'avatar') =>
-  `<div class="${className}">${user?.photo ? `<img src="${escapeHtml(user.photo)}" alt="${escapeHtml(user.name)}'s profile photo">` : icon('user-round', className === 'editable-avatar' ? 30 : 18)}</div>`;
+export const userAvatar = (user, className = 'avatar') => {
+  const safePhoto = sanitizeMediaUrl(user?.photo);
+  return `<div class="${className}">${safePhoto ? `<img src="${escapeHtml(safePhoto)}" alt="${escapeHtml(user?.name || 'User')}'s profile photo">` : icon('user-round', className === 'editable-avatar' ? 30 : 18)}</div>`;
+};
 
 export const setTheme = (dark, animate = true) => {
   const applyTheme = () => {

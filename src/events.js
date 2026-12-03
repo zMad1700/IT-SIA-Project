@@ -1,7 +1,7 @@
 // DOM Event Listeners, Form Submissions, and Interactive Bindings
 
 import { ADMIN, ADMIN_PASSWORD_HASH, scholarships } from './config/constants.js';
-import { icon, setTheme, withLoading } from './utils/dom.js';
+import { icon, escapeHtml, setTheme, withLoading } from './utils/dom.js';
 import { getScholarsByType, getTotalScholars, getOldScholars, getActiveScholars, getInactiveScholars, accountYearLevel } from './utils/analytics.js';
 import { supabase, cloudReady } from './services/supabase.js';
 import {
@@ -266,6 +266,15 @@ document.addEventListener('click', async event => {
       stopRealtimeSync();
       localStorage.removeItem('scholarHubCurrentUser');
       sessionStorage.removeItem('scholarHubCurrentUser');
+      if (supabase) {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith('scholarHub') && key !== 'scholarHubTheme') {
+            localStorage.removeItem(key);
+          }
+        }
+        sessionStorage.clear();
+      }
       setAccountsCache([]);
       clearAuthMessage();
       navigateTo('login', true);
@@ -722,9 +731,9 @@ export const bind = () => {
               .map(
                 s => `
                 <div class="excel-preview-row">
-                  <span class="preview-name">${s.lastName}, ${s.firstName} ${s.middleName ? s.middleName[0] + '.' : ''}</span>
-                  <span class="preview-school">${s.school || '—'}</span>
-                  <span class="preview-course">${s.course || '—'}</span>
+                  <span class="preview-name">${escapeHtml(s.lastName)}, ${escapeHtml(s.firstName)} ${s.middleName ? escapeHtml(s.middleName[0]) + '.' : ''}</span>
+                  <span class="preview-school">${escapeHtml(s.school || '—')}</span>
+                  <span class="preview-course">${escapeHtml(s.course || '—')}</span>
                   <span class="preview-type">New scholar</span>
                   <span class="preview-status">Pending approval</span>
                 </div>
