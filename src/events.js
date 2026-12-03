@@ -76,7 +76,7 @@ import {
   openApplicationInspectionModal
 } from './components/modals.js';
 import { showToast } from './components/toast.js';
-import { authView, showAuthMessage, clearAuthMessage, toggleAdminLoginMode } from './views/auth.js';
+import { authView, showAuthMessage, clearAuthMessage, toggleAdminLoginMode, isAdminLoginMode } from './views/auth.js';
 import { profilePage } from './views/student/profile.js';
 import { studentDashboard } from './views/student/dashboard.js';
 import { scholarshipsPage } from './views/student/scholarships.js';
@@ -3131,6 +3131,13 @@ export const bind = () => {
       }
     };
 
+    const adminMode = isAdminLoginMode();
+    const clearRejectedSession = () => {
+      localStorage.removeItem('scholarHubCurrentUser');
+      sessionStorage.removeItem('scholarHubCurrentUser');
+      setAccountsCache([]);
+    };
+
     await withLoading(btn, async () => {
       // When cloud auth is configured, never fall back to browser-stored credentials.
       if (supabase) {
@@ -3139,10 +3146,21 @@ export const bind = () => {
           if (!error && data?.session) {
             const account = await loadCloudSession(rememberMe);
             if (account) {
+              if (adminMode && account.role !== 'admin') {
+                await supabase.auth.signOut({ scope: 'local' });
+                clearRejectedSession();
+                return showAuthMessage('Access denied. Only administrator accounts can sign in here.');
+              }
+              if (!adminMode && account.role === 'admin') {
+                await supabase.auth.signOut({ scope: 'local' });
+                clearRejectedSession();
+                return showAuthMessage('Administrator accounts must sign in using the administrator lock button.');
+              }
               initializeUserRealtime(account);
               return navigateTo('overview', true);
             }
             await supabase.auth.signOut();
+            clearRejectedSession();
             return showAuthMessage('Could not load your account. Please try again or contact the administrator.');
           }
           if (error) return showAuthMessage(error.message.includes('confirm') ? error.message : 'Incorrect email or password. Please try again.');
@@ -3155,22 +3173,30 @@ export const bind = () => {
       // Local demo authentication is restricted to the development server.
       if (!import.meta.env.DEV) return showAuthMessage('Sign-in is unavailable until Supabase is configured.');
 
-      // 2. Development-only demo admin credentials
-      if (loginId === ADMIN.email.toLowerCase()) {
-        const inputHash = await hashPassword(password);
-        if (ADMIN_PASSWORD_HASH && inputHash === ADMIN_PASSWORD_HASH) {
-          persistSession(ADMIN);
-          initializeUserRealtime(ADMIN);
-          return navigateTo('overview', true);
+      // 2. Administrator Sign-In Mode: strictly allow administrator credentials only
+      if (adminMode) {
+        if (loginId === ADMIN.email.toLowerCase()) {
+          const inputHash = await hashPassword(password);
+          if (ADMIN_PASSWORD_HASH && inputHash === ADMIN_PASSWORD_HASH) {
+            persistSession(ADMIN);
+            initializeUserRealtime(ADMIN);
+            return navigateTo('overview', true);
+          }
+          return showAuthMessage('Incorrect administrator password. Please try again.');
         }
-        return showAuthMessage('Incorrect password. Please try again.');
+        return showAuthMessage('Access denied. Only administrator accounts can sign in here.');
       }
 
-      // 3. Fallback: Local / Demo Student Accounts
+      // 3. Student Sign-In Mode: block admin email from logging in through student portal
+      if (loginId === ADMIN.email.toLowerCase()) {
+        return showAuthMessage('Administrator accounts must sign in using the administrator lock button.');
+      }
+
+      // 4. Fallback: Local / Demo Student Accounts
       const demoStudent = DEFAULT_DEMO_ACCOUNTS.find(item => item.email.toLowerCase() === loginId);
       const accounts = getAccounts();
       const account = accounts.find(item => item.email.toLowerCase() === loginId) || demoStudent;
-      if (account) {
+      if (account && account.role !== 'admin') {
         const inputHash = await hashPassword(password);
         const isLegacyPlaintext = account.password && account.password.length !== 64;
         const isDemoStudent =
@@ -3193,7 +3219,7 @@ export const bind = () => {
         return navigateTo('overview', true);
       }
 
-      // 4. If neither matches
+      // 5. If neither matches
       return showAuthMessage('Incorrect email or password. Please try again.');
     }, 'Signing in...');
   });

@@ -10,6 +10,7 @@ let authMessage = '';
 let adminLoginMode = false;
 
 export const getCurrentPage = () => currentPage;
+export const isAdminLoginMode = () => adminLoginMode;
 export const setCurrentPage = page => {
   currentPage = page;
 };
@@ -66,9 +67,9 @@ export const loginForm = () => `<form class="modern-auth-form" id="login-form">
     ${icon('arrow-right', 16)}
   </button>
 
-  <p class="auth-foot-text">
+  ${adminLoginMode ? '' : `<p class="auth-foot-text">
     Don't have an account? <button type="button" class="auth-text-link" data-view="register">Create student account</button>
-  </p>
+  </p>`}
 </form>`;
 
 export const registerForm = () => `<form class="modern-auth-form register-form-wide" id="register-form">
