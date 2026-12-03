@@ -1,6 +1,7 @@
 // ScholarHub Application Entry Point
 
 import './style.css';
+import './styles/hybrid-pro.css';
 import { setTheme } from './utils/dom.js';
 import { renderRoute, navigateTo } from './router.js';
 
