@@ -337,14 +337,13 @@ export const authView = (mode = 'login') => {
         ${mode === 'login' ? loginForm() : mode === 'register' ? registerForm() : forgotForm()}
       </div>
 
-      ${mode === 'login' ? `<button class="admin-access-toggle ${adminLoginMode ? 'active' : ''}" type="button" data-admin-access-toggle aria-label="${adminLoginMode ? 'Switch to student sign in' : 'Open administrator sign in'}" aria-pressed="${adminLoginMode}" title="${adminLoginMode ? 'Administrator sign in selected' : 'Administrator sign in'}">${icon('lock', 18)}</button>` : ''}
-
       ${mode === 'register' ? registrationAssistantMarkup() : ''}
 
       <div class="auth-footer-bar">
         <span>© 2026 ScholarHub Information System · Powered by Advanced Cloud Architecture</span>
       </div>
     </div>
+    ${mode === 'login' ? `<button class="admin-access-toggle ${adminLoginMode ? 'active' : ''}" type="button" data-admin-access-toggle aria-label="${adminLoginMode ? 'Switch to student sign in' : 'Open administrator sign in'}" aria-pressed="${adminLoginMode}" title="${adminLoginMode ? 'Administrator sign in selected' : 'Administrator sign in'}">${icon('lock', 15)}</button>` : ''}
   </main>`;
 
   refresh();
