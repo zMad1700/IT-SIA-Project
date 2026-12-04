@@ -134,8 +134,30 @@ const callOpenAi = async (safeInput: string, history: Turn[], apiKey: string) =>
   return { answer };
 };
 
+const getGeminiModels = () => {
+  const custom = (Deno.env.get("GEMINI_MODEL") ?? "").trim();
+  const defaults = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"];
+  return custom ? [custom, ...defaults.filter(model => model !== custom)] : defaults;
+};
+
+const formatGeminiFailure = (status: number, statusCode = "", message = "") => {
+  const upper = `${statusCode} ${message}`.toUpperCase();
+  if (status === 400 && (upper.includes("API_KEY") || upper.includes("API KEY"))) {
+    return "Gemini API key was rejected. Check GEMINI_API_KEY in Supabase Edge Function Secrets.";
+  }
+  if (status === 401 || status === 403) {
+    return "Gemini API key is invalid or does not have access. Check GEMINI_API_KEY in Supabase Edge Function Secrets.";
+  }
+  if (status === 429) {
+    return "Gemini free-tier rate limit reached. Please wait a moment and try again.";
+  }
+  if (status === 404) {
+    return "Gemini model is unavailable right now. Please try again shortly.";
+  }
+  return `Gemini service error (HTTP ${status}). Check Supabase Edge Function logs.`;
+};
+
 const callGemini = async (safeInput: string, history: Turn[], apiKey: string) => {
-  const model = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
   const contents = [
     ...history.map(turn => ({
       role: turn.role === "assistant" ? "model" : "user",
@@ -143,27 +165,44 @@ const callGemini = async (safeInput: string, history: Turn[], apiKey: string) =>
     })),
     { role: "user", parts: [{ text: safeInput }] }
   ];
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: registrationInstructions }] },
-        contents,
-        generationConfig: { temperature: 0.3, maxOutputTokens: 350 }
-      })
+
+  let lastError = "The registration assistant is unavailable right now. Please try again.";
+  for (const model of getGeminiModels()) {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: registrationInstructions }] },
+          contents,
+          generationConfig: { temperature: 0.3, maxOutputTokens: 1024 }
+        })
+      }
+    );
+    if (!response.ok) {
+      let statusCode = "";
+      let message = "";
+      try {
+        const errJson = await response.json();
+        statusCode = String(errJson?.error?.status ?? "");
+        message = String(errJson?.error?.message ?? "");
+      } catch {}
+      console.error("Gemini API error:", model, response.status, statusCode, message);
+      lastError = formatGeminiFailure(response.status, statusCode, message);
+      if (response.status === 404 || response.status === 400) continue;
+      return { error: lastError };
     }
-  );
-  if (!response.ok) return { error: "The registration assistant is unavailable right now. Please try again." };
-  const result = await response.json();
-  if (result.promptFeedback?.blockReason) return { answer: refusal };
-  const answer = (result.candidates?.[0]?.content?.parts || [])
-    .map((part: { text?: string }) => part.text || "")
-    .join("\n")
-    .trim();
-  if (!answer) return { error: "The assistant could not prepare a reply. Please try again." };
-  return { answer };
+    const result = await response.json();
+    if (result.promptFeedback?.blockReason) return { answer: refusal };
+    const answer = (result.candidates?.[0]?.content?.parts || [])
+      .map((part: { text?: string }) => part.text || "")
+      .join("\n")
+      .trim();
+    if (!answer) return { error: "The assistant could not prepare a reply. Please try again." };
+    return { answer };
+  }
+  return { error: lastError };
 };
 
 serve(async request => {
@@ -197,8 +236,8 @@ serve(async request => {
     recent.push(now);
     requestTimes.set(clientAddress, recent);
 
-    const openAiKey = Deno.env.get("OPENAI_API_KEY") ?? "";
-    const geminiKey = Deno.env.get("GEMINI_API_KEY") ?? "";
+    const openAiKey = (Deno.env.get("OPENAI_API_KEY") ?? "").trim();
+    const geminiKey = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
     if (!openAiKey && !geminiKey) {
       return jsonResponse({ error: "The AI provider key (OPENAI_API_KEY or GEMINI_API_KEY) is not configured in Supabase secrets yet." }, 503, corsHeaders);
     }
@@ -215,7 +254,8 @@ serve(async request => {
 
     if (outcome.error) return jsonResponse({ error: outcome.error }, 503, corsHeaders);
     return jsonResponse({ answer: outcome.answer }, 200, corsHeaders);
-  } catch {
+  } catch (err) {
+    console.error("Registration assistant runtime error:", err);
     return jsonResponse({ error: "The registration assistant is unavailable right now. Please try again." }, 503, corsHeaders);
   }
 });

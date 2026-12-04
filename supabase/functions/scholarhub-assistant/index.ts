@@ -115,8 +115,30 @@ const callOpenAi = async (question: string, history: Turn[], apiKey: string) => 
   return { answer };
 };
 
+const getGeminiModels = () => {
+  const custom = (Deno.env.get("GEMINI_MODEL") ?? "").trim();
+  const defaults = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"];
+  return custom ? [custom, ...defaults.filter(model => model !== custom)] : defaults;
+};
+
+const formatGeminiFailure = (status: number, statusCode = "", message = "") => {
+  const upper = `${statusCode} ${message}`.toUpperCase();
+  if (status === 400 && (upper.includes("API_KEY") || upper.includes("API KEY"))) {
+    return "Gemini API key was rejected. Check GEMINI_API_KEY in Supabase Edge Function Secrets.";
+  }
+  if (status === 401 || status === 403) {
+    return "Gemini API key is invalid or does not have access. Check GEMINI_API_KEY in Supabase Edge Function Secrets.";
+  }
+  if (status === 429) {
+    return "Gemini free-tier rate limit reached. Please wait a moment and try again.";
+  }
+  if (status === 404) {
+    return "Gemini model is unavailable right now. Please try again shortly.";
+  }
+  return `Gemini service error (HTTP ${status}). Check Supabase Edge Function logs.`;
+};
+
 const callGemini = async (question: string, history: Turn[], apiKey: string) => {
-  const model = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
   const contents = [
     ...history.map(turn => ({
       role: turn.role === "assistant" ? "model" : "user",
@@ -124,28 +146,45 @@ const callGemini = async (question: string, history: Turn[], apiKey: string) => 
     })),
     { role: "user", parts: [{ text: question }] }
   ];
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: assistantInstructions }] },
-        contents,
-        generationConfig: { temperature: 0.3, maxOutputTokens: 450 }
-      })
+
+  let lastError = "The assistant is unavailable right now. Please try again or use the Help Center.";
+  for (const model of getGeminiModels()) {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: assistantInstructions }] },
+          contents,
+          generationConfig: { temperature: 0.3, maxOutputTokens: 1024 }
+        })
+      }
+    );
+    if (!response.ok) {
+      let statusCode = "";
+      let message = "";
+      try {
+        const errJson = await response.json();
+        statusCode = String(errJson?.error?.status ?? "");
+        message = String(errJson?.error?.message ?? "");
+      } catch {}
+      console.error("Gemini API error:", model, response.status, statusCode, message);
+      lastError = formatGeminiFailure(response.status, statusCode, message);
+      if (response.status === 404 || response.status === 400) continue;
+      return { error: lastError };
     }
-  );
-  if (!response.ok) return { error: "The assistant is unavailable right now. Please try again or use the Help Center." };
-  const result = await response.json();
-  const blockReason = result.promptFeedback?.blockReason;
-  if (blockReason) return { answer: refusal };
-  const answer = (result.candidates?.[0]?.content?.parts || [])
-    .map((part: { text?: string }) => part.text || "")
-    .join("\n")
-    .trim();
-  if (!answer) return { error: "The assistant could not prepare an answer. Please use the Help Center." };
-  return { answer };
+    const result = await response.json();
+    const blockReason = result.promptFeedback?.blockReason;
+    if (blockReason) return { answer: refusal };
+    const answer = (result.candidates?.[0]?.content?.parts || [])
+      .map((part: { text?: string }) => part.text || "")
+      .join("\n")
+      .trim();
+    if (!answer) return { error: "The assistant could not prepare an answer. Please use the Help Center." };
+    return { answer };
+  }
+  return { error: lastError };
 };
 
 serve(async request => {
@@ -156,8 +195,8 @@ serve(async request => {
   const authorization = request.headers.get("Authorization");
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-  const openAiKey = Deno.env.get("OPENAI_API_KEY") ?? "";
-  const geminiKey = Deno.env.get("GEMINI_API_KEY") ?? "";
+  const openAiKey = (Deno.env.get("OPENAI_API_KEY") ?? "").trim();
+  const geminiKey = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
   if (!authorization?.startsWith("Bearer ") || !supabaseUrl || !supabaseAnonKey) {
     return jsonResponse({ error: "Please sign in to use the student assistant." }, 401, corsHeaders);
   }
@@ -204,7 +243,8 @@ serve(async request => {
 
     if (outcome.error) return jsonResponse({ error: outcome.error }, 503, corsHeaders);
     return jsonResponse({ answer: outcome.answer }, 200, corsHeaders);
-  } catch {
+  } catch (err) {
+    console.error("Student assistant runtime error:", err);
     return jsonResponse({ error: "The assistant is unavailable right now. Please try again or use the Help Center." }, 503, corsHeaders);
   }
 });
