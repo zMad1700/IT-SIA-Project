@@ -170,8 +170,19 @@ const showRegistrationFeedback = (message, type = 'warning') => {
 
 const hasPersonalDetails = text =>
   /\b[^\s@]+@[^\s@]+\.[^\s@]+\b/.test(text) ||
-  /(?:password|passcode)\s*[:=]\s*\S+/i.test(text) ||
+  /(?:password|passcode|pin)\s*[:=]\s*\S+/i.test(text) ||
   /(?:\+?\d[\d\s().-]{7,}\d)/.test(text);
+
+const collectAssistantHistory = container => {
+  if (!container) return [];
+  return [...container.querySelectorAll('.assistant-message:not(.assistant-message-warning):not(.assistant-message-pending)')]
+    .slice(-6)
+    .map(el => ({
+      role: el.classList.contains('assistant-message-user') ? 'user' : 'assistant',
+      text: el.textContent?.trim() || ''
+    }))
+    .filter(item => item.text);
+};
 
 const appendAssistantMessage = (container, content, kind) => {
   const message = document.createElement('div');
@@ -297,6 +308,7 @@ document.addEventListener('submit', async event => {
       return;
     }
 
+    const history = collectAssistantHistory(messages);
     appendAssistantMessage(messages, question, 'assistant-message-user');
     input.value = '';
     input.disabled = true;
@@ -304,7 +316,7 @@ document.addEventListener('submit', async event => {
     registrationForm.dataset.busy = 'true';
     const pending = appendAssistantMessage(messages, 'Checking the form guidance…', 'assistant-message-bot assistant-message-pending');
     try {
-      pending.textContent = await askRegistrationAssistant({ question, issues: [] });
+      pending.textContent = await askRegistrationAssistant({ question, issues: [], history });
       pending.classList.remove('assistant-message-pending');
     } catch (error) {
       pending.textContent = error.message || 'The registration assistant is unavailable. Please use the form hints or Help Center.';
@@ -328,6 +340,11 @@ document.addEventListener('submit', async event => {
   const messages = form.closest('[data-student-assistant]')?.querySelector('[data-assistant-messages]');
   const question = input?.value.trim();
   if (!question || !messages) return;
+  if (hasPersonalDetails(question)) {
+    appendAssistantMessage(messages, 'For your privacy, remove personal details such as emails, phone numbers, or passwords, then ask again.', 'assistant-message-warning');
+    input.value = '';
+    return;
+  }
 
   const appendMessage = (content, kind) => {
     const message = document.createElement('div');
@@ -338,6 +355,7 @@ document.addEventListener('submit', async event => {
     return message;
   };
 
+  const history = collectAssistantHistory(messages);
   appendMessage(question, 'assistant-message-user');
   input.value = '';
   input.disabled = true;
@@ -345,7 +363,7 @@ document.addEventListener('submit', async event => {
   form.dataset.busy = 'true';
   const pendingMessage = appendMessage('Let me check that for you…', 'assistant-message-bot assistant-message-pending');
   try {
-    pendingMessage.textContent = await askStudentAssistant(question);
+    pendingMessage.textContent = await askStudentAssistant(question, history);
     pendingMessage.classList.remove('assistant-message-pending');
   } catch (error) {
     pendingMessage.textContent = error.message || 'The assistant is unavailable. Please use the Help Center.';
