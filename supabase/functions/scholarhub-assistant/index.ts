@@ -117,7 +117,13 @@ const callOpenAi = async (question: string, history: Turn[], apiKey: string) => 
 
 const getGeminiModels = () => {
   const custom = (Deno.env.get("GEMINI_MODEL") ?? "").trim();
-  const defaults = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"];
+  const defaults = [
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash"
+  ];
   return custom ? [custom, ...defaults.filter(model => model !== custom)] : defaults;
 };
 
@@ -132,11 +138,16 @@ const formatGeminiFailure = (status: number, statusCode = "", message = "") => {
   if (status === 429) {
     return "Gemini free-tier rate limit reached. Please wait a moment and try again.";
   }
+  if (status === 503) {
+    return "Google Gemini servers are temporarily busy right now (503). Please try again in a few seconds.";
+  }
   if (status === 404) {
     return "Gemini model is unavailable right now. Please try again shortly.";
   }
   return `Gemini service error (HTTP ${status}). Check Supabase Edge Function logs.`;
 };
+
+const waitMs = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 const callGemini = async (question: string, history: Turn[], apiKey: string) => {
   const contents = [
@@ -171,8 +182,10 @@ const callGemini = async (question: string, history: Turn[], apiKey: string) => 
       } catch {}
       console.error("Gemini API error:", model, response.status, statusCode, message);
       lastError = formatGeminiFailure(response.status, statusCode, message);
-      if (response.status === 404 || response.status === 400) continue;
-      return { error: lastError };
+      if (response.status === 401 || response.status === 403) return { error: lastError };
+      if (response.status === 400 && `${statusCode} ${message}`.toUpperCase().includes("API_KEY")) return { error: lastError };
+      if (response.status === 503 || response.status === 429) await waitMs(350);
+      continue;
     }
     const result = await response.json();
     const blockReason = result.promptFeedback?.blockReason;
