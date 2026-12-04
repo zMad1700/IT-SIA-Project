@@ -406,6 +406,10 @@ create policy "Scholar term records: admin manage" on public.scholar_term_record
 
 alter table public.notifications replica identity full;
 alter table public.renewal_documents replica identity full;
+alter table public.profiles replica identity full;
+alter table public.help_requests replica identity full;
+alter table public.announcements replica identity full;
+alter table public.renewal_schedules replica identity full;
 do $$
 begin
   if not exists (
@@ -419,6 +423,30 @@ begin
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'renewal_documents'
   ) then
     alter publication supabase_realtime add table public.renewal_documents;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'profiles'
+  ) then
+    alter publication supabase_realtime add table public.profiles;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'help_requests'
+  ) then
+    alter publication supabase_realtime add table public.help_requests;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'announcements'
+  ) then
+    alter publication supabase_realtime add table public.announcements;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'renewal_schedules'
+  ) then
+    alter publication supabase_realtime add table public.renewal_schedules;
   end if;
 end $$;
 
