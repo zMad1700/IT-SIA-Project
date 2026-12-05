@@ -10,6 +10,7 @@ import * as XLSX from "https://esm.sh/xlsx";
 
 const DEFAULT_ALLOWED_ORIGINS = [
   "https://it-sia-project.vercel.app",
+  "https://it-scholarhub.vercel.app",
   "http://localhost:8080",
   "http://127.0.0.1:8080"
 ];

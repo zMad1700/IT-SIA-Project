@@ -4,6 +4,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const DEFAULT_ALLOWED_ORIGINS = [
   "https://it-sia-project.vercel.app",
+  "https://it-scholarhub.vercel.app",
   "http://localhost:8080",
   "http://127.0.0.1:8080"
 ];
