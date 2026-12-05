@@ -134,7 +134,13 @@ const getSignInExceptionMessage = async error => {
     return 'This page could not make a background request to Supabase Auth. A browser security setting, extension, or network filter may be blocking the app request. Refresh and try once in an InPrivate window.';
   }
 
-  return `Supabase Auth is reachable from this page (HTTP ${health.status}), but the app sign-in request failed (${error?.name || 'browser error'}). Refresh and retry. If it happens again, send me this message.`;
+  const detail = String(error?.message || error?.code || '')
+    .replace(/sb_publishable_[A-Za-z0-9_-]+/g, '[redacted]')
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redacted]')
+    .replace(/[\r\n]+/g, ' ')
+    .slice(0, 140);
+  const reason = [error?.name || 'browser error', detail].filter(Boolean).join(': ');
+  return `Supabase Auth is reachable from this page (HTTP ${health.status}), but the sign-in request failed (${reason}). Refresh and retry. If it happens again, send me this message.`;
 };
 import {
   parseExcelFile,
