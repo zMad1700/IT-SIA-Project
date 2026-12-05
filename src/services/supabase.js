@@ -28,3 +28,35 @@ export const cloudReady = () => {
     return false;
   }
 };
+
+// Probe Auth from the page itself so a failed login can distinguish a
+// browser-side request block from an Auth/API response. Never return the key.
+export const checkSupabaseAuthHealth = async () => {
+  if (!supabase || isPlaceholder(supabaseUrl) || isPlaceholder(supabaseKey)) {
+    return { configured: false, reachable: false, status: null };
+  }
+
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(`${supabaseUrl.trim()}/auth/v1/health`, {
+      headers: { apikey: supabaseKey.trim() },
+      signal: controller.signal,
+      cache: 'no-store'
+    });
+    return {
+      configured: true,
+      reachable: response.status < 500,
+      status: response.status
+    };
+  } catch (error) {
+    return {
+      configured: true,
+      reachable: false,
+      status: null,
+      errorName: error?.name || 'Error'
+    };
+  } finally {
+    window.clearTimeout(timeout);
+  }
+};

@@ -3,7 +3,7 @@
 import { ADMIN, ADMIN_PASSWORD_HASH, scholarships } from './config/constants.js';
 import { icon, escapeHtml, setTheme, withLoading } from './utils/dom.js';
 import { getScholarsByType, getTotalScholars, getOldScholars, getActiveScholars, getInactiveScholars, accountYearLevel } from './utils/analytics.js';
-import { supabase, cloudReady } from './services/supabase.js';
+import { supabase, cloudReady, checkSupabaseAuthHealth } from './services/supabase.js';
 import {
   getTermRoster,
   saveTermAccount,
@@ -121,6 +121,20 @@ const getSignInErrorMessage = error => {
     return 'The sign-in session is busy in another tab. Close other ScholarHub tabs, refresh this page, and try again.';
   }
   return 'Sign-in could not be completed. Refresh the page and try again. If it continues, contact the administrator.';
+};
+
+const getSignInExceptionMessage = async error => {
+  const message = String(error?.message || '').toLowerCase();
+  const looksLikeNetworkFailure = error instanceof TypeError ||
+    /failed to fetch|networkerror|network request failed|load failed/.test(message);
+  if (!looksLikeNetworkFailure) return getSignInErrorMessage(error);
+
+  const health = await checkSupabaseAuthHealth();
+  if (!health.configured || !health.reachable) {
+    return 'This page could not make a background request to Supabase Auth. A browser security setting, extension, or network filter may be blocking the app request. Refresh and try once in an InPrivate window.';
+  }
+
+  return `Supabase Auth is reachable from this page (HTTP ${health.status}), but the app sign-in request failed (${error?.name || 'browser error'}). Refresh and retry. If it happens again, send me this message.`;
 };
 import {
   parseExcelFile,
@@ -3132,7 +3146,7 @@ export const bind = () => {
           if (error) return showAuthMessage(getSignInErrorMessage(error));
         } catch (err) {
           console.error('Supabase sign-in failed:', err);
-          return showAuthMessage(getSignInErrorMessage(err));
+          return showAuthMessage(await getSignInExceptionMessage(err));
         }
       }
 
