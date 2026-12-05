@@ -3215,6 +3215,7 @@ export const bind = () => {
   const scholarTypeField = document.querySelector('#scholar-type')?.closest('.modern-field');
   const scholarshipClassificationRow = document.querySelector('.scholarship-classification-row');
   const syncScholarshipFields = () => {
+    if (!scholarshipStatusSelect) return;
     scholarshipStatusSelect.value = scholarshipStatusChoices.find(choice => choice.checked)?.value || '';
     const isScholar = scholarshipStatusSelect?.value === 'Scholar';
     if (scholarTypeField) scholarTypeField.hidden = !isScholar;
