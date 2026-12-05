@@ -92,6 +92,36 @@ const refreshAdminAnnouncementView = () => {
   if (['announcements', 'scholarships'].includes(getCurrentRoute())) adminAnnouncementsPage();
   else adminDashboard();
 };
+
+const getSignInErrorMessage = error => {
+  const message = String(error?.message || '').trim();
+  const normalized = message.toLowerCase();
+  const status = Number(error?.status || error?.statusCode || 0);
+  const code = String(error?.code || '').toLowerCase();
+
+  if (/email not confirmed|email_not_confirmed/.test(`${normalized} ${code}`)) {
+    return 'Please confirm your email address before signing in.';
+  }
+  if (/invalid api key|invalidapikey|invalid api_key/.test(`${normalized} ${code}`)) {
+    return 'The deployed Supabase API key was rejected. Ask the administrator to check the Vercel Supabase environment variables and redeploy.';
+  }
+  if (status === 429) {
+    return 'Too many sign-in attempts. Wait a moment, then try again.';
+  }
+  if (status >= 500) {
+    return 'Supabase sign-in is temporarily unavailable. Please try again in a few minutes.';
+  }
+  if (code === 'invalid_credentials' || /invalid login credentials|email or password is incorrect/.test(normalized)) {
+    return 'Incorrect email or password. Please try again.';
+  }
+  if (error instanceof TypeError || /failed to fetch|networkerror|network request failed|load failed/.test(normalized)) {
+    return 'Your browser could not reach Supabase Auth. Check your internet connection, refresh the page, and try again. If this continues, ask the administrator to check the Supabase project and Vercel deployment.';
+  }
+  if (/lock|navigator|acquire.*lock/.test(`${normalized} ${code}`)) {
+    return 'The sign-in session is busy in another tab. Close other ScholarHub tabs, refresh this page, and try again.';
+  }
+  return 'Sign-in could not be completed. Refresh the page and try again. If it continues, contact the administrator.';
+};
 import {
   parseExcelFile,
   importScholarsApi,
@@ -3099,10 +3129,10 @@ export const bind = () => {
             clearRejectedSession();
             return showAuthMessage('Could not load your account. Please try again or contact the administrator.');
           }
-          if (error) return showAuthMessage(error.message.includes('confirm') ? error.message : 'Incorrect email or password. Please try again.');
+          if (error) return showAuthMessage(getSignInErrorMessage(error));
         } catch (err) {
           console.error('Supabase sign-in failed:', err);
-          return showAuthMessage('The sign-in service is unavailable. Please try again later.');
+          return showAuthMessage(getSignInErrorMessage(err));
         }
       }
 
