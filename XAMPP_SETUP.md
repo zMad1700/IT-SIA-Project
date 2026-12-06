@@ -21,7 +21,9 @@ included PHP API with XAMPP MySQL; uploaded renewal files stay private under
 4. Open one terminal in the project root and run:
 
    ```powershell
-   C:\xampp\php\php.exe -S 127.0.0.1:8001 xampp-api/router.php
+   New-Item -ItemType Directory -Force .\xampp-api\upload_tmp | Out-Null
+   $uploadTemp = (Resolve-Path .\xampp-api\upload_tmp).Path
+   & C:\xampp\php\php.exe -d "upload_tmp_dir=$uploadTemp" -S 127.0.0.1:8001 xampp-api/router.php
    ```
 
 5. In another terminal, run `npm run dev`, then open `http://localhost:8080`.

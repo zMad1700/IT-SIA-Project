@@ -273,7 +273,9 @@ function queryEndpoint(): never {
     if ($action==='select') {
         $orders=[];
         foreach(($input['order']??[]) as $order) $orders[]=$colSql((string)$order['column']).(!empty($order['ascending'])?' ASC':' DESC');
-        $sql='SELECT '.$alias.'.* FROM `'.$physical.'` '.$alias.$joins.$whereSql.($orders?' ORDER BY '.implode(',',$orders):'');
+        $selectList=$alias.'.*';
+        if (in_array($table,['profiles','users'],true)) $selectList.=', s.name AS school';
+        $sql='SELECT '.$selectList.' FROM `'.$physical.'` '.$alias.$joins.$whereSql.($orders?' ORDER BY '.implode(',',$orders):'');
         if (!empty($input['limit'])) $sql.=' LIMIT '.max(1,min(500,(int)$input['limit']));
         $stmt=$pdo->prepare($sql); $stmt->execute($params); $rows=$stmt->fetchAll();
         $data=array_map(fn($row)=>normalizeRow($table,$row),$rows);
@@ -294,9 +296,9 @@ function queryEndpoint(): never {
         if (!$admin && $table==='profiles') $payload=array_intersect_key($payload,array_flip(['name','phone','sex','birth_date','purok','barangay','municipality','photo','bio']));
         if (!$admin && $table==='notifications') $payload=array_intersect_key($payload,array_flip(['read_at']));
         $set=[];$setParams=[];
-        foreach($payload as $key=>$value){ if(!in_array($key,$fields,true))continue; if(in_array($table,['profiles','users'],true)&&in_array($key,['scholarship_status','requested_scholarship_status','requested_scholar_type'],true))continue; $set[]='`'.fieldMap($table,$key).'`=?';$setParams[]=valueForField($table,$key,$value); }
+        foreach($payload as $key=>$value){ if(!in_array($key,$fields,true))continue; if(in_array($table,['profiles','users'],true)&&in_array($key,['scholarship_status','requested_scholarship_status','requested_scholar_type'],true))continue; $set[]=$alias.'.`'.fieldMap($table,$key).'`=?';$setParams[]=valueForField($table,$key,$value); }
         if(!$set) respond(['data'=>[]]);
-        if(in_array('updated_at',$fields,true)){$set[]='`updated_at`=?';$setParams[]=now();}
+        if(in_array('updated_at',$fields,true)){$set[]=$alias.'.`updated_at`=?';$setParams[]=now();}
         $stmt=$pdo->prepare('UPDATE `'.$physical.'` '.$alias.$joins.' SET '.implode(',',$set).$whereSql);$stmt->execute([...$setParams,...$params]); respond(['data'=>[]]);
     }
     respond(['error'=>'Unsupported data operation.'],400);
