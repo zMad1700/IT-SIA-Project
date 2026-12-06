@@ -145,7 +145,7 @@ export const registeredAccountsPage = () => {
                             <div class="registered-actions-cell">
                               <div class="registered-action-top">
                               <button type="button" class="table-edit-btn" data-view-registered-profile="${escapeHtml(account.email)}" title="View complete profile" aria-label="View complete profile">
-                                ${icon('eye', 15)}<span class="registered-action-label">Profile</span>
+                                ${icon('eye', 16)}
                               </button>
                               <button type="button" class="delete-row modern-icon-btn" data-delete-registered-user="${escapeHtml(account.email)}" title="Delete account" aria-label="Delete account">
                                 ${icon('trash-2', 14)}
@@ -160,7 +160,7 @@ export const registeredAccountsPage = () => {
                                 <option value="inactive-scholar" ${getScholarshipStatus(account) === 'Scholar' && account.scholarStatus === 'Non-active' ? 'selected' : ''}>Inactive</option>
                               </select>
                               <button type="button" class="primary-pill-btn registered-save-btn" data-save-registered-classification="${escapeHtml(account.email)}" title="Save classification" aria-label="Save classification">
-                                ${icon('save', 15)}<span class="registered-action-label">Save</span>
+                                ${icon('save', 16)}
                               </button>
                               </div>
                             </div>
