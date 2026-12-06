@@ -9,6 +9,28 @@ export const MANDATORY_DOCUMENTS = [
   { type: 'Barangay Clearance', label: 'Barangay Indigency / Clearance', description: 'Original certificate of residency or indigency from barangay' }
 ];
 
+export const MAX_RENEWAL_DOCUMENT_SIZE = 2 * 1024 * 1024;
+const ALLOWED_RENEWAL_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp'
+]);
+const ALLOWED_RENEWAL_EXTENSIONS = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.webp']);
+
+export const validateRenewalDocumentFile = file => {
+  if (!file) return 'Choose a file to upload.';
+  if (file.size > MAX_RENEWAL_DOCUMENT_SIZE) return 'Choose a PDF or image smaller than 2 MB.';
+  const extension = `.${String(file.name || '').split('.').pop()?.toLowerCase()}`;
+  if (!ALLOWED_RENEWAL_EXTENSIONS.has(extension)) {
+    return 'Choose a PDF, PNG, JPG, or WebP file.';
+  }
+  if (file.type && !ALLOWED_RENEWAL_MIME_TYPES.has(file.type.toLowerCase())) {
+    return 'That file type is not supported. Choose a PDF, PNG, JPG, or WebP file.';
+  }
+  return '';
+};
+
 /**
  * Converts a browser File object to a Base64 Data URL
  * @param {File} file
@@ -51,6 +73,8 @@ export const uploadRenewalDocument = async ({
   user
 }) => {
   if (!file) throw new Error('No file provided for upload.');
+  const fileValidationMessage = validateRenewalDocumentFile(file);
+  if (fileValidationMessage) throw new Error(fileValidationMessage);
   if (!docType || !MANDATORY_DOCUMENTS.some(d => d.type === docType)) {
     throw new Error(`Invalid document type: ${docType}. Must be one of: COG, COR, Student ID, Barangay Clearance.`);
   }
@@ -65,11 +89,20 @@ export const uploadRenewalDocument = async ({
   // 1. Cloud Supabase Storage Upload
   if (cloudReady() && user.id) {
     const cleanDocName = docType.replace(/[^a-zA-Z0-9]/g, '_');
-    const storagePath = `${user.id}/${academicYear}_${semester.replace(/\s+/g, '_')}_${cleanDocName}_${Date.now()}_${file.name}`;
+    const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+/, '') || 'document';
+    const storagePath = `${user.id}/${academicYear}_${semester.replace(/\s+/g, '_')}_${cleanDocName}_${Date.now()}_${safeFileName}`;
+    const extension = `.${safeFileName.split('.').pop()?.toLowerCase()}`;
+    const inferredMimeType = extension === '.pdf'
+      ? 'application/pdf'
+      : extension === '.png'
+        ? 'image/png'
+        : extension === '.webp'
+          ? 'image/webp'
+          : 'image/jpeg';
 
-    const { data: uploadData, error: uploadError } = await supabase.storage
+    const { error: uploadError } = await supabase.storage
       .from('renewal-documents')
-      .upload(storagePath, file, { upsert: true });
+      .upload(storagePath, file, { upsert: false, contentType: file.type || inferredMimeType });
 
     if (uploadError) {
       throw new Error(`Could not upload document to Supabase: ${uploadError.message}`);

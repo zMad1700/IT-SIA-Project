@@ -314,7 +314,7 @@ const handleIncomingRealtimeEvent = (event, currentUser) => {
         message: data.message,
         targetSchool: data.target_school || null,
         targetEmail: currentUser.email,
-        targetRole: 'user',
+        targetRole: currentUser.role || 'user',
         readBy: data.read_at ? [currentUser.email] : [],
         priority: data.priority || 'normal',
         createdAt: data.created_at

@@ -246,7 +246,7 @@ export const requirementsChecklistMarkup = user => {
               <span class="status-pill ${itemStatusClass}">
                 ${escapeHtml(item.status)}
               </span>
-              <label class="secondary-pill-btn checklist-upload-btn">${icon('paperclip', 13)} ${fileInfo ? 'Replace file' : 'Upload file'}<input class="renewal-document-upload" type="file" accept=".pdf,image/*" data-document-id="${item.id}" data-document-key="${escapeHtml(documentKey)}" hidden></label>
+              <label class="secondary-pill-btn checklist-upload-btn">${icon('paperclip', 13)} ${fileInfo ? 'Replace file' : 'Upload file'}<input class="renewal-document-upload" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" data-document-id="${item.id}" data-document-key="${escapeHtml(documentKey)}" hidden></label>
             </div>
           </div>`;
         })

@@ -151,6 +151,7 @@ import {
 import { excelImportModalMarkup } from './components/excelModal.js';
 import {
   uploadRenewalDocument,
+  validateRenewalDocumentFile,
   getRenewalDocumentAccessUrl,
   reviewRenewalDocument
 } from './services/documents.js';
@@ -1682,8 +1683,13 @@ export const bind = () => {
     input.onchange = async event => {
       const file = event.target.files?.[0];
       if (!file) return;
-      if (file.size > 2 * 1024 * 1024) return showToast('Please choose a PDF or image smaller than 2 MB.', 'warning');
+      const validationMessage = validateRenewalDocumentFile(file);
+      if (validationMessage) {
+        input.value = '';
+        return showToast(validationMessage, 'warning');
+      }
       const user = getCurrentUser();
+      const cloudSubmission = cloudReady() && Boolean(user?.id);
       const docId = input.dataset.documentId;
       const typeMap = {
         'cog': 'COG',
@@ -1703,16 +1709,25 @@ export const bind = () => {
         try { documents = JSON.parse(localStorage.getItem(input.dataset.documentKey) || '{}'); } catch { documents = {}; }
         documents[docId] = { name: file.name, type: file.type, uploadedAt: new Date().toISOString() };
         localStorage.setItem(input.dataset.documentKey, JSON.stringify(documents));
-        showToast(`Document "${file.name}" uploaded successfully.`, 'success');
+        if (cloudSubmission) {
+          showToast(`Document "${file.name}" uploaded and sent for admin review.`, 'success');
+        } else {
+          showToast('Saved on this device only. The admin will not receive it until you upload while connected.', 'warning');
+        }
       } catch (err) {
-        console.warn('Cloud upload error, storing local copy:', err);
+        console.warn('Renewal document upload failed:', err);
+        input.value = '';
+        if (cloudSubmission) {
+          showToast(`Upload failed. The admin has not received this file. ${err.message}`, 'error');
+          return;
+        }
         const reader = new FileReader();
         reader.onload = () => {
           let documents = {};
           try { documents = JSON.parse(localStorage.getItem(input.dataset.documentKey) || '{}'); } catch { documents = {}; }
           documents[docId] = { name: file.name, type: file.type, uploadedAt: new Date().toISOString(), data: reader.result };
           localStorage.setItem(input.dataset.documentKey, JSON.stringify(documents));
-          showToast(`Document "${file.name}" saved.`, 'success');
+          showToast('Saved on this device only. The admin will not receive it until you upload while connected.', 'warning');
           studentDashboard();
         };
         reader.readAsDataURL(file);
