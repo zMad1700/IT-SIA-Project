@@ -229,7 +229,9 @@ begin
       or new.scholarship_status is distinct from old.scholarship_status or new.scholar_type is distinct from old.scholar_type
       or new.requested_scholarship_status is distinct from old.requested_scholarship_status
       or new.requested_scholar_type is distinct from old.requested_scholar_type
-      or new.scholar_status is distinct from old.scholar_status or new.requirements_status is distinct from old.requirements_status
+      or new.scholar_status is distinct from old.scholar_status
+      or (new.requirements_status is distinct from old.requirements_status
+        and current_setting('scholarhub.allow_renewal_status_sync', true) is distinct from 'true')
       or new.graduated_at is distinct from old.graduated_at or new.added_by_admin is distinct from old.added_by_admin
       or new.created_at is distinct from old.created_at then
       raise exception 'Only an administrator can change account classification or system fields';
@@ -485,6 +487,7 @@ declare
   v_student_id uuid;
   v_academic_year text;
   v_semester text;
+  v_previous_sync_setting text;
 begin
   v_student_id := coalesce(new.student_id, old.student_id);
   v_academic_year := coalesce(new.academic_year, old.academic_year, '2026-2027');
@@ -498,10 +501,15 @@ begin
     and document_type in ('COG', 'COR', 'Student ID')
     and status = 'Approved';
 
+  v_previous_sync_setting := current_setting('scholarhub.allow_renewal_status_sync', true);
+  perform set_config('scholarhub.allow_renewal_status_sync', 'true', true);
+
   update public.profiles
   set requirements_status = case when v_approved_required_count = 3 then 'Complete' else 'Lacking' end,
       updated_at = now()
   where id = v_student_id;
+
+  perform set_config('scholarhub.allow_renewal_status_sync', coalesce(v_previous_sync_setting, 'false'), true);
 
   if tg_op = 'DELETE' then
     return old;
