@@ -3287,6 +3287,14 @@ export const bind = () => {
             addedByAdmin: false
           });
         }
+        if (data.session) {
+          const registeredAccount = await loadCloudSession(true);
+          if (registeredAccount) {
+            clearAuthMessage();
+            initializeUserRealtime(registeredAccount);
+            return navigateTo('overview', true);
+          }
+        }
         clearAuthMessage();
         showAuthMessage(
           data.session
