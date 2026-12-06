@@ -1989,6 +1989,31 @@ export const bind = () => {
     if (empty) empty.hidden = visible > 0;
   };
 
+  document.querySelectorAll('[data-application-workspace]').forEach(button => {
+    button.onclick = () => {
+      const selectedWorkspace = button.dataset.applicationWorkspace;
+      document.querySelectorAll('[data-application-workspace]').forEach(tab => {
+        const isSelected = tab === button;
+        tab.classList.toggle('active', isSelected);
+        tab.setAttribute('aria-selected', String(isSelected));
+      });
+      document.querySelectorAll('[data-application-panel]').forEach(panel => {
+        panel.hidden = panel.dataset.applicationPanel !== selectedWorkspace;
+      });
+      const badge = document.querySelector('.application-count-pill span');
+      const renewalCount = getRenewalDocs().filter(doc => doc.status === 'Pending').length;
+      const applicationCount = getApplicationsCache().filter(item => item.status === 'Submitted').length;
+      if (badge) {
+        badge.textContent = selectedWorkspace === 'renewal'
+          ? `${renewalCount} Documents pending`
+          : `${applicationCount} Awaiting review`;
+      }
+      const badgePill = document.querySelector('.application-count-pill');
+      badgePill?.classList.toggle('status-pill-pending', selectedWorkspace === 'renewal' ? renewalCount > 0 : applicationCount > 0);
+      badgePill?.classList.toggle('status-pill-done', selectedWorkspace === 'renewal' ? renewalCount === 0 : applicationCount === 0);
+    };
+  });
+
   const appSearch = document.querySelector('#application-search');
   if (appSearch) {
     appSearch.oninput = filterApplications;

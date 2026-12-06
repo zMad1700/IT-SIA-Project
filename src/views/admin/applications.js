@@ -41,6 +41,8 @@ export const adminApplicationsPage = () => {
   const renewalSubmissions = getAllRenewalSubmissions({ academicYear: null, semester: null });
   const submitted = applications.filter(item => item.status === 'Submitted').length;
   const renewalPending = renewalSubmissions.filter(item => item.status === 'Pending').length;
+  const activeWorkspace = applications.length ? 'scholarship' : 'renewal';
+  const activePendingCount = activeWorkspace === 'renewal' ? renewalPending : submitted;
 
   app.innerHTML = `<div class="portal admin">
     <div class="sidebar-backdrop"></div>
@@ -54,16 +56,26 @@ export const adminApplicationsPage = () => {
               ${icon('arrow-left', 14)} <span>Back to dashboard</span>
             </button>
             <h1 class="hero-page-title">Scholarship Applications</h1>
-            <p class="hero-page-subtitle">Review student applications and record a clear admissions decision.</p>
+            <p class="hero-page-subtitle">Review scholarship applications and renewal documents submitted by students.</p>
           </div>
           <div class="hero-header-actions">
-            <span class="status-pill ${submitted ? 'status-pill-pending' : 'status-pill-done'} application-count-pill">
-              ${icon('inbox', 15)} <span>${submitted} Awaiting review</span>
+            <span class="status-pill ${activePendingCount ? 'status-pill-pending' : 'status-pill-done'} application-count-pill">
+              ${icon(activeWorkspace === 'renewal' ? 'files' : 'inbox', 15)} <span>${activePendingCount} ${activeWorkspace === 'renewal' ? 'Documents pending' : 'Awaiting review'}</span>
             </span>
           </div>
         </section>
 
-        <section class="modern-card table-section-card">
+        <div class="application-workspace-tabs" role="tablist" aria-label="Application review sections">
+          <button type="button" class="application-workspace-tab ${activeWorkspace === 'scholarship' ? 'active' : ''}" data-application-workspace="scholarship" role="tab" aria-selected="${activeWorkspace === 'scholarship'}">
+            ${icon('inbox', 16)} <span>Scholarship Applications</span><b>${applications.length}</b>
+          </button>
+          <button type="button" class="application-workspace-tab ${activeWorkspace === 'renewal' ? 'active' : ''}" data-application-workspace="renewal" role="tab" aria-selected="${activeWorkspace === 'renewal'}">
+            ${icon('files', 16)} <span>Renewal Documents</span><b>${renewalSubmissions.length}</b>
+            ${renewalPending ? `<em>${renewalPending} pending</em>` : ''}
+          </button>
+        </div>
+
+        <section class="modern-card table-section-card application-workspace-panel" data-application-panel="scholarship" ${activeWorkspace !== 'scholarship' ? 'hidden' : ''}>
           <div class="card-header table-control-bar">
             <div>
               <h2 class="card-title">Application Review Queue</h2>
@@ -145,7 +157,7 @@ export const adminApplicationsPage = () => {
                 <div class="empty-state-card">
                   <div class="empty-state-icon-wrap">${icon('inbox', 26)}</div>
                   <h3 class="empty-state-title">No Applications in Queue</h3>
-                  <p class="empty-state-desc">Students have not submitted any scholarship applications yet. Renewal checklist uploads are listed in the document review queue below.</p>
+                  <p class="empty-state-desc">Students have not submitted any scholarship applications yet. Select Renewal Documents above to review checklist uploads.</p>
                 </div>
               `}
             </div>
@@ -162,7 +174,7 @@ export const adminApplicationsPage = () => {
           </div>
         </section>
 
-        <section class="modern-card table-section-card renewal-review-queue">
+        <section class="modern-card table-section-card renewal-review-queue application-workspace-panel" data-application-panel="renewal" ${activeWorkspace !== 'renewal' ? 'hidden' : ''}>
           <div class="card-header table-control-bar">
             <div>
               <h2 class="card-title">Renewal Document Review Queue</h2>
