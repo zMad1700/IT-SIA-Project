@@ -494,3 +494,55 @@ body.dark .admin-access-toggle:hover {
     border-radius: 18px;
   }
 }
+
+/* Fit the complete navigation in shorter viewports without a sidebar scroll bar. */
+@media (max-height: 1000px) {
+  .sidebar {
+    padding-top: max(12px, env(safe-area-inset-top)) !important;
+    padding-bottom: max(10px, env(safe-area-inset-bottom)) !important;
+  }
+
+  .sidebar .side-brand {
+    padding-bottom: 14px;
+  }
+
+  .sidebar .sidebar-search {
+    margin-bottom: 14px;
+    padding: 7px 10px;
+  }
+
+  .sidebar .sidebar-section {
+    margin-bottom: 12px;
+  }
+
+  .sidebar .sidebar-section-title {
+    padding-bottom: 5px;
+  }
+
+  .sidebar .sidebar-nav {
+    gap: 2px;
+  }
+
+  .sidebar .nav-item {
+    box-sizing: border-box;
+    min-height: 36px !important;
+    padding: 6px 10px !important;
+  }
+
+  .sidebar .sidebar-bottom {
+    gap: 8px;
+    padding-top: 10px;
+  }
+
+  .sidebar .sidebar-status-card {
+    padding: 10px;
+  }
+
+  .sidebar .sidebar-status-card .status-card-header {
+    margin-bottom: 5px;
+  }
+
+  .sidebar .sidebar-bottom .logout-btn {
+    padding-top: 8px;
+  }
+}
