@@ -142,10 +142,16 @@ export const registeredAccountsPage = () => {
                             </div>
                             <span class="year-cell">${escapeHtml(accountYearLevel(account) || '—')}</span>
                             <small class="date-cell">${registrationDate(account.registeredAt)}</small>
-                            <div class="registered-actions-cell" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <div class="registered-actions-cell">
+                              <div class="registered-action-top">
                               <button type="button" class="table-edit-btn" data-view-registered-profile="${escapeHtml(account.email)}" title="View complete profile">
                                 ${icon('eye', 13)} Profile
                               </button>
+                              <button type="button" class="delete-row modern-icon-btn" data-delete-registered-user="${escapeHtml(account.email)}" title="Delete account">
+                                ${icon('trash-2', 14)}
+                              </button>
+                              </div>
+                              <div class="registered-classification-control">
                               <select class="pill-select compact-select" data-registered-classification="${escapeHtml(account.email)}" aria-label="Scholar classification for ${escapeHtml(displayName(account))}">
                                 <option value="non-scholar" ${getScholarshipStatus(account) === 'Non-Scholar' ? 'selected' : ''}>Non-Scholar</option>
                                 <option value="new-scholar" ${getScholarshipStatus(account) === 'Scholar' && account.scholarType === 'New scholar' && account.scholarStatus === 'Active' ? 'selected' : ''}>New Scholar</option>
@@ -153,10 +159,10 @@ export const registeredAccountsPage = () => {
                                 <option value="active-scholar" ${getScholarshipStatus(account) === 'Scholar' && account.scholarStatus === 'Active' && account.scholarType !== 'New scholar' ? 'selected' : ''}>Active Scholar</option>
                                 <option value="inactive-scholar" ${getScholarshipStatus(account) === 'Scholar' && account.scholarStatus === 'Non-active' ? 'selected' : ''}>Inactive</option>
                               </select>
-                              <button type="button" class="primary-pill-btn" data-save-registered-classification="${escapeHtml(account.email)}" style="padding:4px 9px;font-size:11px;">Save</button>
-                              <button type="button" class="delete-row modern-icon-btn" data-delete-registered-user="${escapeHtml(account.email)}" title="Delete account" style="color:var(--danger,#ef4444);padding:4px 6px;">
-                                ${icon('trash-2', 14)}
+                              <button type="button" class="primary-pill-btn registered-save-btn" data-save-registered-classification="${escapeHtml(account.email)}">
+                                Save
                               </button>
+                              </div>
                             </div>
                           </div>`
                       )

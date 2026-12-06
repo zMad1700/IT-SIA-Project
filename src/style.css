@@ -10596,6 +10596,103 @@ body.dark .field-label {
   }
 }
 
+/* Registered account rows: keep classification controls grouped and aligned. */
+.registered-account-head,
+.registered-account-row {
+  grid-template-columns:
+    minmax(150px, 1.35fr)
+    minmax(175px, 1.5fr)
+    minmax(150px, 1.1fr)
+    minmax(155px, 1.4fr)
+    minmax(78px, 0.62fr)
+    minmax(110px, 0.9fr)
+    minmax(225px, 2.1fr);
+  gap: 16px;
+  min-width: 1120px;
+}
+
+.registered-account-row {
+  min-height: 92px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.registered-actions-cell {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.registered-action-top,
+.registered-classification-control {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.registered-action-top {
+  grid-template-columns: minmax(0, 1fr) 36px;
+}
+
+.registered-classification-control {
+  grid-template-columns: minmax(0, 1fr) 58px;
+}
+
+.registered-actions-cell .table-edit-btn,
+.registered-actions-cell .registered-save-btn,
+.registered-actions-cell .delete-row {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+
+.registered-actions-cell .table-edit-btn {
+  width: 100%;
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.registered-actions-cell .registered-classification-control .pill-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 26px 6px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.registered-actions-cell .registered-save-btn {
+  width: 58px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.registered-actions-cell .delete-row {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--danger, #ef4444);
+  background: color-mix(in srgb, var(--danger, #ef4444) 9%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--danger, #ef4444) 18%, var(--line));
+}
+
+.registered-actions-cell .delete-row:hover {
+  background: color-mix(in srgb, var(--danger, #ef4444) 16%, var(--card));
+}
+
+@media (max-width: 640px) {
+  .registered-account-head,
+  .registered-account-row {
+    min-width: 1120px;
+  }
+}
+
 /* Support inbox: clear hierarchy, readable message contrast, and compact actions. */
 .help-request-list {
   gap: 16px;
