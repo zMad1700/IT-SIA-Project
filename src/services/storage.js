@@ -1,6 +1,6 @@
 // LocalStorage caching and cloud synchronization for operational data
 
-import { supabase } from './supabase.js';
+import { supabase, isMysqlBackend } from './supabase.js';
 import { schools } from '../config/constants.js';
 
 let accountsCache = [];
@@ -176,6 +176,36 @@ export const savePendingExcelImports = imports => {
   } catch (error) {
     console.warn('Could not save pending Excel imports:', error);
   }
+  if (isMysqlBackend && supabase) {
+    // Mirror the admin queue by email so spreadsheet imports survive refreshes.
+    supabase.from('pending_scholar_imports').select('id,email').then(async ({ data, error }) => {
+      if (error) return console.warn('Could not load the MySQL import queue:', error.message);
+      const existing = data || [];
+      const wantedEmails = new Set(pending.map(item => item.email?.toLowerCase()).filter(Boolean));
+      const keepEmails = new Set(existing.map(item => item.email?.toLowerCase()).filter(Boolean));
+      const removedIds = existing.filter(item => !wantedEmails.has(item.email?.toLowerCase())).map(item => item.id);
+      if (removedIds.length) await supabase.from('pending_scholar_imports').delete().in('id', removedIds);
+      const added = pending.filter(item => !keepEmails.has(item.email?.toLowerCase())).map(item => ({
+        name: item.name || `${item.firstName || ''} ${item.lastName || ''}`.trim() || item.email,
+        email: item.email,
+        first_name: item.firstName || item.first_name || null,
+        middle_name: item.middleName || item.middle_name || null,
+        last_name: item.lastName || item.last_name || null,
+        phone: item.phone || null,
+        sex: item.sex || null,
+        purok: item.purok || null,
+        barangay: item.barangay || null,
+        municipality: item.municipality || null,
+        school: item.school || null,
+        course: item.course || null,
+        year_level: item.yearLevel || item.year_level || null
+      }));
+      if (added.length) {
+        const { error: insertError } = await supabase.from('pending_scholar_imports').insert(added);
+        if (insertError) console.warn('Could not save the MySQL import queue:', insertError.message);
+      }
+    });
+  }
 };
 
 const getLocallyApprovedExcelImports = () => {
@@ -297,6 +327,38 @@ export const saveAccounts = accounts => {
     localStorage.setItem('scholarHubAccounts', JSON.stringify(list));
   } catch (err) {
     console.warn('Failed to persist accounts to localStorage:', err);
+  }
+  // In local MySQL mode this cache is also the administrator's roster editor.
+  // Persist the safe profile fields to the server; never send browser password fields.
+  if (isMysqlBackend && supabase && list.length) {
+    const profiles = list.filter(account => account?.email).map(account => ({
+      ...(Number.isSafeInteger(Number(account.id)) && Number(account.id) > 0 ? { id: Number(account.id) } : {}),
+      email: account.email,
+      name: account.name || `${account.firstName || ''} ${account.lastName || ''}`.trim() || account.email,
+      first_name: account.firstName || null,
+      middle_name: account.middleName || null,
+      last_name: account.lastName || null,
+      phone: account.phone || null,
+      sex: account.sex || null,
+      birth_date: account.birthDate || null,
+      purok: account.purok || null,
+      barangay: account.barangay || null,
+      municipality: account.municipality || null,
+      school: account.school || null,
+      year_level: account.yearLevel || account.year || null,
+      course: account.course || null,
+      graduated_at: account.graduatedAt || null,
+      scholar_type: account.scholarType || null,
+      role: account.role === 'admin' ? 'admin' : 'user',
+      photo: account.photo || null,
+      bio: account.bio || null,
+      requirements_status: account.requirementsStatus || 'Complete',
+      scholar_status: account.scholarStatus || 'Active',
+      added_by_admin: Boolean(account.addedByAdmin)
+    }));
+    supabase.from('profiles').upsert(profiles, { onConflict: 'email' }).then(({ error }) => {
+      if (error) console.warn('Could not save roster changes to local MySQL:', error.message);
+    });
   }
 };
 
@@ -946,6 +1008,18 @@ export const loadCloudWorkspace = async account => {
   }
 
   if (account.role === 'admin') {
+    const { data: pendingImports, error: pendingImportsError } = await supabase
+      .from('pending_scholar_imports').select('*').eq('status', 'Pending').order('created_at', { ascending: false });
+    if (!pendingImportsError && pendingImports) {
+      savePendingExcelImports(pendingImports.map(item => ({
+        ...item,
+        firstName: item.first_name,
+        middleName: item.middle_name,
+        lastName: item.last_name,
+        yearLevel: item.year_level
+      })));
+    }
+
     try {
       const { data: profiles, error: profilesError } = await supabase
         .from('profiles')

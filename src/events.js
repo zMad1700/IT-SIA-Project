@@ -3,7 +3,7 @@
 import { ADMIN, ADMIN_PASSWORD_HASH, scholarships } from './config/constants.js';
 import { icon, escapeHtml, setTheme, withLoading } from './utils/dom.js';
 import { getScholarsByType, getTotalScholars, getOldScholars, getActiveScholars, getInactiveScholars, accountYearLevel } from './utils/analytics.js';
-import { supabase, cloudReady, checkSupabaseAuthHealth } from './services/supabase.js';
+import { supabase, cloudReady, checkSupabaseAuthHealth, isMysqlBackend } from './services/supabase.js';
 import {
   getTermRoster,
   saveTermAccount,
@@ -2387,7 +2387,14 @@ export const bind = () => {
         if (cloudReady()) {
           const scholarshipId = Number(program.id);
           const { error } = await supabase.rpc('rpc_submit_application', {
-            p_scholarship_id: scholarshipId
+            p_scholarship_id: scholarshipId,
+            ...(isMysqlBackend ? {
+              p_gwa: gwa,
+              p_household_income: income,
+              p_statement: statement,
+              p_file_name: fileName,
+              p_file_data: fileData
+            } : {})
           });
           if (error) return showToast(`Could not submit application: ${error.message}`, 'error');
           await loadCloudWorkspace(user);
@@ -3286,6 +3293,9 @@ export const bind = () => {
     const yearLevel = document.querySelector('#year-level').value;
 
     const rawPassword = document.querySelector('#register-password').value;
+    if (isMysqlBackend && rawPassword.length < 8) {
+      return showRegistrationFeedback('Use a password with at least 8 characters for the local MySQL account.', 'warning');
+    }
 
     const account = {
       email,
@@ -3378,11 +3388,22 @@ export const bind = () => {
     if (!email || !email.includes('@')) {
       return showAuthMessage('Please enter a valid registered email address.');
     }
-    if (password.length < 6) {
-      return showAuthMessage('New password must be at least 6 characters long.');
+    if (password.length < (isMysqlBackend ? 8 : 6)) {
+      return showAuthMessage(`New password must be at least ${isMysqlBackend ? 8 : 6} characters long.`);
     }
     if (password !== confirmPassword) {
       return showAuthMessage('New passwords do not match. Please verify your confirmation.');
+    }
+
+    if (isMysqlBackend) {
+      const { error } = await supabase.auth.resetPasswordByContact({ email, phone, password });
+      if (error) return showAuthMessage(`Password recovery failed: ${error.message}`);
+      clearAuthMessage();
+      showAuthMessage('Password changed. You can now sign in with your new password.', 'success');
+      authView('login');
+      const loginEmailInput = document.querySelector('#login-email');
+      if (loginEmailInput) loginEmailInput.value = email;
+      return;
     }
 
     if (supabase) {

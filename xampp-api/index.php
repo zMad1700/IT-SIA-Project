@@ -1,0 +1,407 @@
+<?php
+declare(strict_types=1);
+
+// Local-only PHP/PDO API for the XAMPP MySQL database. Supabase remains the
+// production backend when VITE_BACKEND is not set to "mysql".
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    $sessionDir = __DIR__ . '/private_sessions';
+    if (!is_dir($sessionDir)) mkdir($sessionDir, 0700, true);
+    session_save_path($sessionDir);
+    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => false, 'path' => '/']);
+    session_start();
+}
+
+function respond(mixed $data, int $status = 200): never {
+    http_response_code($status);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+function body(): array {
+    $data = json_decode(file_get_contents('php://input') ?: '{}', true);
+    return is_array($data) ? $data : [];
+}
+function db(): PDO {
+    static $pdo;
+    if (!$pdo) {
+        $host = getenv('SCHOLAR_DB_HOST') ?: '127.0.0.1';
+        $port = getenv('SCHOLAR_DB_PORT') ?: '3306';
+        $name = getenv('SCHOLAR_DB_NAME') ?: 'scholarship_hub';
+        $user = getenv('SCHOLAR_DB_USER') ?: 'root';
+        $pass = getenv('SCHOLAR_DB_PASSWORD') ?: '';
+        $pdo = new PDO("mysql:host=$host;port=$port;dbname=$name;charset=utf8mb4", $user, $pass, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false
+        ]);
+    }
+    return $pdo;
+}
+function now(): string { return date('Y-m-d H:i:s'); }
+function configuredAdminEmail(): string {
+    $configured = getenv('SCHOLAR_ADMIN_EMAIL');
+    if ($configured) return strtolower(trim($configured));
+    $envFile = dirname(__DIR__) . '/.env.local';
+    if (is_file($envFile)) {
+        foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+            if (preg_match('/^VITE_ADMIN_EMAIL=(.*)$/', trim($line), $match)) return strtolower(trim(trim($match[1]), "\\\"'"));
+        }
+    }
+    return 'admin@scholarhub.local';
+}
+function currentUser(): ?array {
+    if (empty($_SESSION['user_id'])) return null;
+    $stmt = db()->prepare('SELECT u.*, s.name AS school FROM users u LEFT JOIN schools s ON s.id=u.school_id WHERE u.id=?');
+    $stmt->execute([(int)$_SESSION['user_id']]);
+    return $stmt->fetch() ?: null;
+}
+function requireUser(): array {
+    $user = currentUser();
+    if (!$user) respond(['error' => 'Please sign in again.'], 401);
+    return $user;
+}
+function requireAdmin(): array {
+    $user = requireUser();
+    if ($user['role'] !== 'admin') respond(['error' => 'Administrator access is required.'], 403);
+    return $user;
+}
+function profile(array $row): array {
+    unset($row['password'], $row['remember_token'], $row['email_verified_at']);
+    $row['scholarship_status'] = $row['scholar_type'] ? 'Scholar' : 'Non-Scholar';
+    $row['requested_scholarship_status'] = $row['scholar_type'] ? 'Scholar' : 'Non-Scholar';
+    $row['requested_scholar_type'] = $row['scholar_type'];
+    $row['added_by_admin'] = (bool)$row['added_by_admin'];
+    return $row;
+}
+function tableMap(string $table): string {
+    $map = [
+        'profiles'=>'users', 'notifications'=>'user_notifications', 'users'=>'users',
+        'scholarships'=>'scholarships', 'requirements'=>'requirements', 'applications'=>'applications',
+        'application_requirements'=>'application_requirements', 'announcements'=>'announcements',
+        'announcement_reactions'=>'announcement_reactions', 'renewal_schedules'=>'renewal_schedules',
+        'renewal_documents'=>'renewal_documents', 'scholar_term_records'=>'scholar_term_records',
+        'help_requests'=>'help_requests', 'pending_scholar_imports'=>'pending_scholar_imports'
+    ];
+    if (!isset($map[$table])) respond(['error' => 'Unknown data collection: '.$table], 400);
+    return $map[$table];
+}
+function fieldMap(string $table, string $field): string {
+    $maps = [
+        'profiles'=>['school'=>'school_id'], 'users'=>['school'=>'school_id'],
+        'notifications'=>['school'=>'target_school_id','target_school'=>'target_school_id'],
+        'announcements'=>['target_school'=>'target_school_id'],
+        'renewal_schedules'=>['school_name'=>'school_id'],
+        'scholar_term_records'=>['school'=>'school_id'],
+        'pending_scholar_imports'=>['school'=>'school_id'],
+        'renewal_documents'=>['file_url'=>'file_path']
+    ];
+    return $maps[$table][$field] ?? $field;
+}
+function allowedFields(string $table): array {
+    $physical = tableMap($table);
+    $stmt = db()->prepare('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');
+    $stmt->execute([$physical]);
+    $columns = array_column($stmt->fetchAll(), 'COLUMN_NAME');
+    $columns = array_merge($columns, ['school','school_name','target_school','file_url','scholarship_status','requested_scholarship_status','requested_scholar_type']);
+    return array_unique($columns);
+}
+function valueForField(string $table, string $field, mixed $value): mixed {
+    if (($table === 'profiles' || $table === 'users') && in_array($field, ['school'], true)) {
+        if ($value === null || $value === '') return null;
+        $stmt = db()->prepare('SELECT id FROM schools WHERE name=?'); $stmt->execute([$value]);
+        $id = $stmt->fetchColumn();
+        if (!$id) throw new RuntimeException('Select a school from the available list.');
+        return $id;
+    }
+    if ($table === 'announcements' && $field === 'target_school') {
+        if (!$value) return null;
+        $stmt = db()->prepare('SELECT id FROM schools WHERE name=?'); $stmt->execute([$value]); return $stmt->fetchColumn() ?: null;
+    }
+    if ($table === 'notifications' && $field === 'target_school') {
+        if (!$value) return null;
+        $stmt = db()->prepare('SELECT id FROM schools WHERE name=?'); $stmt->execute([$value]); return $stmt->fetchColumn() ?: null;
+    }
+    if ($table === 'renewal_schedules' && $field === 'school_name') {
+        $stmt = db()->prepare('SELECT id FROM schools WHERE name=?'); $stmt->execute([$value]);
+        $id = $stmt->fetchColumn(); if (!$id) throw new RuntimeException('Unknown school.'); return $id;
+    }
+    if (in_array($table,['scholar_term_records','pending_scholar_imports'],true) && $field === 'school') {
+        if (!$value) return null;
+        $stmt = db()->prepare('SELECT id FROM schools WHERE name=?'); $stmt->execute([$value]); return $stmt->fetchColumn() ?: null;
+    }
+    return $value;
+}
+function normalizeRow(string $table, array $row): array {
+    if (in_array($table, ['profiles','users'], true)) return profile($row);
+    if ($table === 'notifications') {
+        $row['target_school'] = $row['target_school_id'] ? schoolName((int)$row['target_school_id']) : null;
+        unset($row['target_school_id']);
+    }
+    if ($table === 'announcements') {
+        $row['target_school'] = $row['target_school_id'] ? schoolName((int)$row['target_school_id']) : null;
+        unset($row['target_school_id']);
+    }
+    if ($table === 'renewal_schedules') {
+        $row['school_name'] = schoolName((int)$row['school_id']); unset($row['school_id']);
+    }
+    if (in_array($table,['scholar_term_records','pending_scholar_imports'],true)) {
+        $row['school'] = $row['school_id'] ? schoolName((int)$row['school_id']) : null; unset($row['school_id']);
+    }
+    if ($table === 'renewal_documents') $row['file_url'] = $row['file_path'];
+    if ($table === 'help_requests' && isset($row['thread']) && is_string($row['thread'])) $row['thread'] = json_decode($row['thread'], true) ?: [];
+    if ($table === 'announcement_reactions') unset($row['updated_at']);
+    return $row;
+}
+function schoolName(int $id): ?string {
+    $stmt = db()->prepare('SELECT name FROM schools WHERE id=?'); $stmt->execute([$id]); return $stmt->fetchColumn() ?: null;
+}
+function queryEndpoint(): never {
+    $user = requireUser(); $input = body();
+    $table = (string)($input['table'] ?? ''); $physical = tableMap($table);
+    $action = $input['action'] ?? 'select'; $admin = $user['role'] === 'admin';
+    $userTables = ['profiles','applications','application_requirements','renewal_documents','notifications','help_requests','announcement_reactions'];
+    if (!$admin && !in_array($table, ['profiles','scholarships','requirements','announcements','announcement_reactions','renewal_schedules','applications','application_requirements','renewal_documents','notifications','help_requests'], true)) respond(['error'=>'Not allowed.'],403);
+    if (!$admin && in_array($action, ['insert','upsert','update','delete'], true)) {
+        $allowedWrite = match ($table) {
+            'profiles' => $action === 'update',
+            'applications' => false, // created atomically by rpc_submit_application
+            'application_requirements' => false,
+            'renewal_documents' => in_array($action,['insert','upsert'],true),
+            'notifications' => in_array($action,['update','delete'],true),
+            'help_requests' => $action === 'insert', // thread replies use the owner-checked RPC
+            'announcement_reactions' => in_array($action,['insert','upsert','delete'],true),
+            default => false
+        };
+        if (!$allowedWrite) respond(['error'=>'This account cannot change that data.'],403);
+    }
+    if ($table==='pending_scholar_imports' && !$admin) respond(['error'=>'Administrator access is required.'],403);
+    if (!$admin && in_array($table, ['notifications'], true)) {
+        foreach (($input['filters'] ?? []) as $filter) if (($filter['column'] ?? '') === 'recipient_id' && (string)($filter['value'] ?? '') !== (string)$user['id']) respond(['error'=>'Not allowed.'],403);
+    }
+    if (!$admin && in_array($action, ['insert','upsert'], true) && $table === 'profiles') respond(['error'=>'Profiles are created through registration.'],403);
+    if (!$admin && $action === 'delete' && !in_array($table, ['announcement_reactions','notifications'], true)) respond(['error'=>'Not allowed.'],403);
+    $pdo = db();
+    $fields = allowedFields($table);
+    $alias = $table === 'profiles' || $table === 'users' ? 'u' : 't';
+    $joins = '';
+    if (in_array($table, ['profiles','users'], true)) $joins = ' LEFT JOIN schools s ON s.id=u.school_id';
+    elseif (in_array($table, ['announcements','notifications','renewal_schedules','scholar_term_records'], true)) $joins = ' LEFT JOIN schools s ON s.id=t.'.($table==='renewal_schedules'?'school_id':($table==='scholar_term_records'?'school_id':'target_school_id'));
+    $colSql = function(string $field) use ($table,$alias,$fields): string {
+        if (!in_array($field,$fields,true)) throw new RuntimeException('Unsupported field: '.$field);
+        if (($table==='profiles'||$table==='users') && $field==='school') return 's.name';
+        if (($table==='announcements'||$table==='notifications') && $field==='target_school') return 's.name';
+        if ($table==='renewal_schedules' && $field==='school_name') return 's.name';
+        if ($table==='scholar_term_records' && $field==='school') return 's.name';
+        if ($table==='profiles' && $field==='scholarship_status') return "(CASE WHEN u.scholar_type IS NULL THEN 'Non-Scholar' ELSE 'Scholar' END)";
+        if ($table==='profiles' && $field==='requested_scholarship_status') return "(CASE WHEN u.scholar_type IS NULL THEN 'Non-Scholar' ELSE 'Scholar' END)";
+        if ($table==='profiles' && $field==='requested_scholar_type') return 'u.scholar_type';
+        return $alias.'.`'.fieldMap($table,$field).'`';
+    };
+    $where=[]; $params=[];
+    if (!$admin && in_array($table,['profiles','users'],true)) { $where[]='u.id=?'; $params[]=$user['id']; }
+    if (!$admin && in_array($table,['applications','application_requirements','renewal_documents','help_requests'],true)) {
+        $ownerCol=$table==='application_requirements'?'application_id':'student_id';
+        if ($table==='application_requirements') {
+            $where[]='t.application_id IN (SELECT id FROM applications WHERE student_id=?)'; $params[]=$user['id'];
+        } else { $where[]='t.`'.$ownerCol.'`=?'; $params[]=$user['id']; }
+    }
+    if (!$admin && $table==='notifications') { $where[]='t.recipient_id=?'; $params[]=$user['id']; }
+    if (!$admin && $table==='announcement_reactions' && $action==='delete') { $where[]='t.user_id=?'; $params[]=$user['id']; }
+    foreach (($input['filters'] ?? []) as $f) {
+        $field=(string)($f['column']??''); $op=$f['op']??'eq'; $column=$colSql($field); $v=$f['value']??null;
+        if ($op==='is' && $v===null) $where[]="$column IS NULL";
+        elseif ($op==='in' && is_array($v) && count($v)) { $where[]="$column IN (".implode(',',array_fill(0,count($v),'?')).")"; array_push($params,...$v); }
+        elseif (in_array($op,['eq','neq'],true)) { $where[]="$column ".($op==='eq'?'=':'<>')." ?"; $params[]=$v; }
+        else throw new RuntimeException('Unsupported filter.');
+    }
+    $whereSql=$where?' WHERE '.implode(' AND ',$where):'';
+    if (in_array($action,['insert','upsert'],true)) {
+        $rows=is_array($input['payload']??null)&&array_is_list($input['payload'])?$input['payload']:[$input['payload']??[]];
+        $result=[];
+        foreach($rows as $row) {
+            if (!is_array($row)) continue;
+            if (!$admin) {
+                if ($table==='applications') $row['student_id']=$user['id'];
+                if ($table==='renewal_documents') $row['student_id']=$user['id'];
+                if ($table==='help_requests') $row['student_id']=$user['id'];
+                if ($table==='announcement_reactions') $row['user_id']=$user['id'];
+                if ($table==='notifications') respond(['error'=>'Students cannot create notifications directly.'],403);
+                if ($table==='renewal_documents') {
+                    $row['status']='Pending'; unset($row['reviewer_id'],$row['reviewer_notes'],$row['reviewed_at']);
+                }
+                if ($table==='help_requests') { $row['status']='Pending'; unset($row['admin_reply'],$row['replied_by'],$row['replied_at'],$row['resolved_by'],$row['resolved_at'],$row['internal_notes'],$row['archived_at']); }
+            }
+            if ($table==='renewal_documents') {
+                $path=(string)($row['file_url']??$row['file_path']??'');
+                if (!$path || str_contains($path,'..') || !preg_match('#^'.preg_quote((string)$row['student_id'],'#').'/[A-Za-z0-9._/-]+$#',$path)) respond(['error'=>'Invalid private document path.'],422);
+                if (!is_file(__DIR__.'/private_uploads/renewal-documents/'.$path)) respond(['error'=>'Upload the file before saving its document record.'],422);
+            }
+            if ($table==='pending_scholar_imports') { $row['created_by']=$user['id'];$row['status']='Pending'; }
+            if (in_array($table,['profiles','users'],true)) {
+                unset($row['scholarship_status'],$row['requested_scholarship_status'],$row['requested_scholar_type'],$row['password']);
+                if ($admin && $action==='upsert' && !empty($row['email'])) {
+                    $existingUser=$pdo->prepare('SELECT id FROM users WHERE email=?');$existingUser->execute([$row['email']]);$existingId=$existingUser->fetchColumn();
+                    if ($existingId) $row['id']=(int)$existingId;
+                    else { $row['password']=password_hash(bin2hex(random_bytes(24)),PASSWORD_DEFAULT);$row['added_by_admin']=1; }
+                }
+            }
+            $clean=[];
+            foreach($row as $key=>$value) {
+                if (!in_array($key,$fields,true)) continue;
+                if (!$admin && $table==='profiles' && !in_array($key,['name','phone','sex','birth_date','purok','barangay','municipality','photo','bio'],true)) continue;
+                if (in_array($table,['profiles','users'],true) && $key==='password' && !$admin) continue;
+                $dbField=fieldMap($table,$key); $clean[$dbField]=valueForField($table,$key,$value);
+            }
+            if (in_array($table,['profiles','users'],true)) {
+                if (!$admin) respond(['error'=>'Profiles are created through registration.'],403);
+                if (array_key_exists('role',$row) && !$admin) respond(['error'=>'Only administrators may change roles.'],403);
+            }
+            if (!$clean) continue;
+            $colNames=array_keys($clean); $quoted=array_map(fn($c)=>'`'.$c.'`',$colNames);
+            if ($action==='upsert' && !empty($input['conflict'])) {
+                $conflicts=array_map(fn($c)=>'`'.fieldMap($table,trim($c)).'`',explode(',',$input['conflict']));
+                $updates=[]; foreach($colNames as $c) if(!in_array('`'.$c.'`',$conflicts,true)) $updates[]='`'.$c.'`=VALUES(`'.$c.'`)';
+                $sql='INSERT INTO `'.$physical.'` ('.implode(',',$quoted).') VALUES ('.implode(',',array_fill(0,count($clean),'?')).') ON DUPLICATE KEY UPDATE '.($updates?implode(',',$updates):'id=LAST_INSERT_ID(id)');
+            } else $sql='INSERT INTO `'.$physical.'` ('.implode(',',$quoted).') VALUES ('.implode(',',array_fill(0,count($clean),'?')).')';
+            $stmt=$pdo->prepare($sql); $stmt->execute(array_values($clean));
+            $id=(int)$pdo->lastInsertId();
+            if ($id) { $fetch=$pdo->prepare('SELECT * FROM `'.$physical.'` WHERE id=?'); $fetch->execute([$id]); $saved=$fetch->fetch(); if($saved) $result[]=normalizeRow($table,$saved); }
+        }
+        respond(['data'=>$result]);
+    }
+    if ($action==='select') {
+        $orders=[];
+        foreach(($input['order']??[]) as $order) $orders[]=$colSql((string)$order['column']).(!empty($order['ascending'])?' ASC':' DESC');
+        $sql='SELECT '.$alias.'.* FROM `'.$physical.'` '.$alias.$joins.$whereSql.($orders?' ORDER BY '.implode(',',$orders):'');
+        if (!empty($input['limit'])) $sql.=' LIMIT '.max(1,min(500,(int)$input['limit']));
+        $stmt=$pdo->prepare($sql); $stmt->execute($params); $rows=$stmt->fetchAll();
+        $data=array_map(fn($row)=>normalizeRow($table,$row),$rows);
+        // Populate the relation selections used by admin queues.
+        $relation = str_contains((string)($input['columns']??''),'profiles') && in_array($table,['help_requests','renewal_documents','scholar_term_records'],true);
+        if ($relation) foreach($data as &$row) { $id=(int)($row['student_id']??0); if($id){$q=$pdo->prepare('SELECT u.*,s.name AS school FROM users u LEFT JOIN schools s ON s.id=u.school_id WHERE u.id=?');$q->execute([$id]);$p=$q->fetch();if($p)$row['profiles']=profile($p);} } unset($row);
+        if (!empty($input['single'])) respond(['data'=>$data[0]??null,'count'=>count($data)]);
+        respond(['data'=>$data,'count'=>count($data)]);
+    }
+    if ($action==='update' || $action==='delete') {
+        if (!$where) respond(['error'=>'An update or delete needs a row filter.'],400);
+        if (!$admin && $table==='profiles' && isset($input['payload']['role'])) respond(['error'=>'Only administrators may change account roles.'],403);
+        if ($action==='delete') {
+            if (!$admin && $table==='notifications') $where[]='t.recipient_id='.(int)$user['id'];
+            $stmt=$pdo->prepare('DELETE '.$alias.' FROM `'.$physical.'` '.$alias.$joins.$whereSql); $stmt->execute($params); respond(['data'=>[]]);
+        }
+        $payload=$input['payload']??[]; if(!is_array($payload)) respond(['error'=>'Invalid update data.'],400);
+        if (!$admin && $table==='profiles') $payload=array_intersect_key($payload,array_flip(['name','phone','sex','birth_date','purok','barangay','municipality','photo','bio']));
+        if (!$admin && $table==='notifications') $payload=array_intersect_key($payload,array_flip(['read_at']));
+        $set=[];$setParams=[];
+        foreach($payload as $key=>$value){ if(!in_array($key,$fields,true))continue; if(in_array($table,['profiles','users'],true)&&in_array($key,['scholarship_status','requested_scholarship_status','requested_scholar_type'],true))continue; $set[]='`'.fieldMap($table,$key).'`=?';$setParams[]=valueForField($table,$key,$value); }
+        if(!$set) respond(['data'=>[]]);
+        if(in_array('updated_at',$fields,true)){$set[]='`updated_at`=?';$setParams[]=now();}
+        $stmt=$pdo->prepare('UPDATE `'.$physical.'` '.$alias.$joins.' SET '.implode(',',$set).$whereSql);$stmt->execute([...$setParams,...$params]); respond(['data'=>[]]);
+    }
+    respond(['error'=>'Unsupported data operation.'],400);
+}
+
+function authEndpoint(string $action): never {
+    $pdo=db();
+    if($action==='session'){$u=currentUser();respond(['session'=>$u?['user'=>['id'=>(string)$u['id'],'email'=>$u['email'],'user_metadata'=>profile($u)]]:null]);}
+    if($action==='logout'){session_destroy();respond(['ok'=>true]);}
+    $input=body();$email=strtolower(trim((string)($input['email']??'')));$password=(string)($input['password']??'');
+    if($action==='login'){
+        $stmt=$pdo->prepare('SELECT u.*,s.name AS school FROM users u LEFT JOIN schools s ON s.id=u.school_id WHERE LOWER(u.email)=?');$stmt->execute([$email]);$u=$stmt->fetch();
+        if(!$u||!password_verify($password,$u['password']))respond(['error'=>'Incorrect email or password.'],401);
+        session_regenerate_id(true);$_SESSION['user_id']=(int)$u['id'];
+        respond(['user'=>['id'=>(string)$u['id'],'email'=>$u['email'],'user_metadata'=>profile($u)],'session'=>['user'=>['id'=>(string)$u['id'],'email'=>$u['email']]]]);
+    }
+    if($action==='register'){
+        if(!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($password)<8)respond(['error'=>'Use a valid email and a password with at least 8 characters.'],422);
+        $data=$input['data']??[];$school=(string)($data['school']??'');$schoolStmt=$pdo->prepare('SELECT id FROM schools WHERE name=?');$schoolStmt->execute([$school]);$schoolId=$schoolStmt->fetchColumn();
+        if(!$schoolId)respond(['error'=>'Choose a valid school.'],422);
+        $existing=$pdo->prepare('SELECT * FROM users WHERE LOWER(email)=?');$existing->execute([$email]);$precreated=$existing->fetch();
+        if($precreated){
+            if(!(bool)$precreated['added_by_admin'])respond(['error'=>'This email already has an account. Sign in instead.'],409);
+            $t=now();$assignedRole=$email===configuredAdminEmail()?'admin':$precreated['role'];$q=$pdo->prepare('UPDATE users SET password=?,role=?,first_name=COALESCE(?,first_name),middle_name=COALESCE(?,middle_name),last_name=COALESCE(?,last_name),phone=COALESCE(?,phone),updated_at=? WHERE id=?');$q->execute([password_hash($password,PASSWORD_DEFAULT),$assignedRole,$data['first_name']??null,$data['middle_name']??null,$data['last_name']??null,$data['phone']??null,$t,$precreated['id']]);$id=(int)$precreated['id'];
+        } else {
+        try{$stmt=$pdo->prepare('INSERT INTO users (name,email,password,role,first_name,middle_name,last_name,phone,sex,birth_date,purok,barangay,municipality,school_id,year_level,course,scholar_type,requirements_status,scholar_status,added_by_admin,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $scholar=$data['requested_scholarship_status']??$data['scholarship_status']??'Scholar';$type=$scholar==='Scholar'?($data['requested_scholar_type']??$data['scholar_type']??null):null;$time=now();
+            $registrationRole=$email===configuredAdminEmail()?'admin':'user';
+            $stmt->execute([(string)($data['name']??$email),$email,password_hash($password,PASSWORD_DEFAULT),$registrationRole,$data['first_name']??null,$data['middle_name']??null,$data['last_name']??null,$data['phone']??null,$data['sex']??null,$data['birth_date']??null,$data['purok']??null,$data['barangay']??null,$data['municipality']??null,$schoolId,$data['year_level']??null,$data['course']??null,$type,'Complete','Active',0,$time,$time]);
+        }catch(PDOException $e){respond(['error'=>$e->getCode()==='23000'?'This email already has an account. Sign in instead.':'Could not create account.'],409);}
+        $id=(int)$pdo->lastInsertId(); }
+        $_SESSION['user_id']=$id;$q=$pdo->prepare('SELECT u.*,s.name AS school FROM users u LEFT JOIN schools s ON s.id=u.school_id WHERE u.id=?');$q->execute([$id]);$u=$q->fetch();$usr=['id'=>(string)$id,'email'=>$email,'user_metadata'=>profile($u)];respond(['user'=>$usr,'session'=>['user'=>['id'=>(string)$id,'email'=>$email]]]);
+    }
+    if($action==='create-user'){
+        $admin=requireAdmin();$data=$input['data']??[];if(!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($password)<8)respond(['error'=>'Use a valid email and a temporary password with at least 8 characters.'],422);$schoolStmt=$pdo->prepare('SELECT id FROM schools WHERE name=?');$schoolStmt->execute([(string)($data['school']??'')]);$schoolId=$schoolStmt->fetchColumn();if(!$schoolId)respond(['error'=>'Choose a valid school.'],422);$t=now();
+        try{$stmt=$pdo->prepare('INSERT INTO users (name,email,password,role,first_name,middle_name,last_name,phone,sex,birth_date,purok,barangay,municipality,school_id,year_level,course,scholar_type,requirements_status,scholar_status,added_by_admin,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');$stmt->execute([$data['name']??$email,$email,password_hash($password,PASSWORD_DEFAULT),'user',$data['first_name']??null,$data['middle_name']??null,$data['last_name']??null,$data['phone']??null,$data['sex']??null,$data['birth_date']??null,$data['purok']??null,$data['barangay']??null,$data['municipality']??null,$schoolId,$data['year_level']??null,$data['course']??null,$data['scholar_type']??$data['requested_scholar_type']??null,'Complete','Active',1,$t,$t]);}catch(PDOException $e){respond(['error'=>$e->getCode()==='23000'?'This email already has an account.':'Could not add scholar.'],409);}
+        $id=(int)$pdo->lastInsertId();$q=$pdo->prepare('SELECT u.*,s.name AS school FROM users u LEFT JOIN schools s ON s.id=u.school_id WHERE u.id=?');$q->execute([$id]);respond(['user'=>['id'=>(string)$id,'email'=>$email,'user_metadata'=>profile($q->fetch())]],201);
+    }
+    if($action==='update'){
+        $u=requireUser();if(isset($input['password'])){if(strlen((string)$input['password'])<8)respond(['error'=>'Password must contain at least 8 characters.'],422);$stmt=$pdo->prepare('UPDATE users SET password=?,updated_at=? WHERE id=?');$stmt->execute([password_hash($input['password'],PASSWORD_DEFAULT),now(),$u['id']]);}
+        respond(['user'=>['id'=>(string)$u['id'],'email'=>$u['email']]]);
+    }
+    if($action==='reset-password'){
+        if(!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($password)<8)respond(['error'=>'Use a valid email and a password with at least 8 characters.'],422);
+        $digits=preg_replace('/\D/','',(string)($input['phone']??''));if(strlen($digits)<7)respond(['error'=>'Enter the phone number registered to this account.'],422);
+        $stmt=$pdo->prepare('SELECT id,phone FROM users WHERE LOWER(email)=?');$stmt->execute([$email]);$account=$stmt->fetch();$stored=preg_replace('/\D/','',(string)($account['phone']??''));
+        if(!$account||!$stored||!hash_equals($stored,$digits))respond(['error'=>'The email and phone number do not match an account.'],422);
+        $stmt=$pdo->prepare('UPDATE users SET password=?,updated_at=? WHERE id=?');$stmt->execute([password_hash($password,PASSWORD_DEFAULT),now(),$account['id']]);respond(['ok'=>true]);
+    }
+    respond(['error'=>'Unknown auth action.'],404);
+}
+
+function rpcEndpoint(): never {
+    $u=requireUser();$admin=$u['role']==='admin';$input=body();$name=(string)($input['name']??'');$a=$input['args']??[];$pdo=db();$pdo->beginTransaction();
+    try{
+        switch($name){
+            case 'rpc_submit_application':
+                $sid=(int)($a['p_scholarship_id']??0);$check=$pdo->prepare("SELECT id FROM scholarships WHERE id=? AND status='Open'");$check->execute([$sid]);if(!$check->fetchColumn())throw new RuntimeException('This scholarship is not open.');
+                $filePath=null;$fileName=trim((string)($a['p_file_name']??''));$fileData=(string)($a['p_file_data']??'');
+                if($fileData!==''){
+                    if(strlen($fileData)>8*1024*1024)throw new RuntimeException('Application attachment must be smaller than 5 MB.');
+                    if(!preg_match('#^data:(application/pdf|image/(?:png|jpeg|webp));base64,#',$fileData,$m))throw new RuntimeException('Application attachments must be PDF, PNG, JPG, or WebP.');
+                    $binary=base64_decode(substr($fileData,strlen($m[0])),true);if($binary===false||strlen($binary)>5*1024*1024)throw new RuntimeException('Could not read the application attachment.');$detected=(new finfo(FILEINFO_MIME_TYPE))->buffer($binary);$expected=['application/pdf'=>'application/pdf','image/png'=>'image/png','image/jpeg'=>'image/jpeg','image/webp'=>'image/webp'];if(($expected[$m[1]]??null)!==$detected)throw new RuntimeException('The attachment content does not match its file type.');
+                    $ext=strtolower(pathinfo($fileName,PATHINFO_EXTENSION));if(!in_array($ext,['pdf','png','jpg','jpeg','webp'],true))$ext=$m[1]==='application/pdf'?'pdf':($m[1]==='image/png'?'png':($m[1]==='image/webp'?'webp':'jpg'));
+                    $relative=(int)$u['id'].'/'.bin2hex(random_bytes(16)).'.'.$ext;$dir=__DIR__.'/private_uploads/application-files/'.(int)$u['id'];if(!is_dir($dir))mkdir($dir,0700,true);if(file_put_contents($dir.'/'.basename($relative),$binary)===false)throw new RuntimeException('Could not store the application attachment.');$filePath=$relative;
+                }
+                $q=$pdo->prepare("INSERT INTO applications (student_id,scholarship_id,status,submitted_at,gwa,household_income,statement,file_path,file_name,created_at,updated_at) VALUES (?,?,'Submitted',?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status='Submitted',submitted_at=VALUES(submitted_at),gwa=VALUES(gwa),household_income=VALUES(household_income),statement=VALUES(statement),file_path=COALESCE(VALUES(file_path),file_path),file_name=COALESCE(VALUES(file_name),file_name),updated_at=VALUES(updated_at)");$t=now();$q->execute([$u['id'],$sid,$t,$a['p_gwa']??null,$a['p_household_income']??null,$a['p_statement']??null,$filePath,$fileName?:null,$t,$t]);$data=['submitted'=>true];break;
+            case 'rpc_review_application':
+                if(!$admin)throw new RuntimeException('Administrator access is required.');$status=(string)($a['p_status']??'');if(!in_array($status,['Approved','Rejected','Under review'],true))throw new RuntimeException('Invalid application status.');$q=$pdo->prepare('UPDATE applications SET status=?,reviewer_notes=?,reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=?');$t=now();$q->execute([$status,$a['p_reviewer_notes']??null,$u['id'],$t,$t,(int)($a['p_application_id']??0)]);$data=['updated'=>true];break;
+            case 'rpc_review_renewal_document':
+                if(!$admin)throw new RuntimeException('Administrator access is required.');$status=(string)($a['p_status']??'');if(!in_array($status,['Approved','Rejected'],true))throw new RuntimeException('Invalid review status.');$id=(int)($a['p_doc_id']??0);$q=$pdo->prepare('SELECT * FROM renewal_documents WHERE id=? FOR UPDATE');$q->execute([$id]);$doc=$q->fetch();if(!$doc)throw new RuntimeException('Document not found.');$t=now();$q=$pdo->prepare('UPDATE renewal_documents SET status=?,reviewer_id=?,reviewer_notes=?,reviewed_at=?,updated_at=? WHERE id=?');$q->execute([$status,$u['id'],$a['p_reviewer_notes']??null,$t,$t,$id]);$required=$pdo->prepare("SELECT COUNT(*) FROM renewal_documents WHERE student_id=? AND academic_year=? AND semester=? AND document_type IN ('COG','COR','Student ID') AND status<>'Approved'");$required->execute([$doc['student_id'],$doc['academic_year'],$doc['semester']]);$requirements=$required->fetchColumn()?'Lacking':'Complete';$q=$pdo->prepare('UPDATE users SET requirements_status=?,updated_at=? WHERE id=?');$q->execute([$requirements,$t,$doc['student_id']]);$q=$pdo->prepare('INSERT INTO user_notifications(recipient_id,type,title,message,priority,created_at,updated_at) VALUES (?,?,?,?,?,?,?)');$q->execute([$doc['student_id'],'document',"Document $status: ".$doc['document_type'],$a['p_reviewer_notes']??"Your ".$doc['document_type']." was marked $status.",$status==='Rejected'?'high':'normal',$t,$t]);$data=['requirements_status'=>$requirements];break;
+            case 'rpc_publish_announcement':
+                if(!$admin)throw new RuntimeException('Administrator access is required.');$msg=trim((string)($a['p_message']??''));if($msg==='')throw new RuntimeException('Announcement message is required.');$target=$a['p_target_school']??null;$schoolId=null;if($target){$s=$pdo->prepare('SELECT id FROM schools WHERE name=?');$s->execute([$target]);$schoolId=$s->fetchColumn()?:null;}$t=now();$q=$pdo->prepare('INSERT INTO announcements(author_id,message,category,target_school_id,pinned,created_at,updated_at) VALUES (?,?,?,?,?,?,?)');$q->execute([$u['id'],$msg,$a['p_category']??'General Advisory',$schoolId,(int)!empty($a['p_pinned']),$t,$t]);$users=$pdo->prepare('SELECT id FROM users WHERE role="user"'.($schoolId?' AND school_id=?':''));$users->execute($schoolId?[$schoolId]:[]);$count=0;$n=$pdo->prepare('INSERT INTO user_notifications(recipient_id,type,title,message,target_school_id,priority,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)');foreach($users->fetchAll() as $student){$n->execute([$student['id'],'announcement','Campus Announcement',$msg,$schoolId,'normal',$t,$t]);$count++;}$data=['recipient_count'=>$count];break;
+            case 'rpc_reply_help_ticket':
+                if(!$admin)throw new RuntimeException('Administrator access is required.');$id=(int)($a['p_ticket_id']??0);$q=$pdo->prepare('SELECT * FROM help_requests WHERE id=? FOR UPDATE');$q->execute([$id]);$ticket=$q->fetch();if(!$ticket)throw new RuntimeException('Support request not found.');$reply=trim((string)($a['p_reply']??''));$status=$a['p_status']??'Pending';$thread=json_decode($ticket['thread']??'[]',true)?:[];$thread[]=['author'=>'admin','message'=>$reply,'created_at'=>now()];$t=now();$q=$pdo->prepare('UPDATE help_requests SET admin_reply=?,status=?,replied_by=?,replied_at=?,thread=?,resolved_by=?,resolved_at=?,updated_at=? WHERE id=?');$q->execute([$reply,$status,$u['id'],$t,json_encode($thread),$status==='Resolved'?$u['id']:null,$status==='Resolved'?$t:null,$t,$id]);$n=$pdo->prepare('INSERT INTO user_notifications(recipient_id,type,title,message,priority,created_at,updated_at) VALUES (?,?,?,?,?,?,?)');$n->execute([$ticket['student_id'],'help','Support Ticket Updated: '.$ticket['subject'],'Admin replied: '.mb_substr($reply,0,100),'normal',$t,$t]);$data=['updated'=>true];break;
+            case 'rpc_student_followup_help_ticket':
+                $id=(int)($a['p_ticket_id']??0);$q=$pdo->prepare('SELECT * FROM help_requests WHERE id=? AND student_id=? FOR UPDATE');$q->execute([$id,$u['id']]);$ticket=$q->fetch();if(!$ticket)throw new RuntimeException('Support request not found.');$thread=json_decode($ticket['thread']??'[]',true)?:[];$thread[]=['author'=>'student','message'=>trim((string)($a['p_message']??'')),'created_at'=>now()];$q=$pdo->prepare('UPDATE help_requests SET thread=?,updated_at=? WHERE id=?');$q->execute([json_encode($thread),now(),$id]);$data=['updated'=>true];break;
+            case 'rpc_advance_academic_term':
+                if(!$admin)throw new RuntimeException('Administrator access is required.');$q=$pdo->prepare('SELECT * FROM scholar_term_records WHERE academic_year=? AND semester=?');$q->execute([$a['p_source_year']??'',$a['p_source_sem']??'']);$copied=0;foreach($q->fetchAll() as $r){$i=$pdo->prepare('INSERT INTO scholar_term_records(student_id,academic_year,semester,school_id,year_level,course,scholar_type,is_new_this_term,scholar_status,requirements_status,graduated_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE scholar_status=VALUES(scholar_status),requirements_status=VALUES(requirements_status),updated_at=VALUES(updated_at)');$t=now();$i->execute([$r['student_id'],$a['p_target_year'],$a['p_target_sem'],$r['school_id'],$r['year_level'],$r['course'],$r['scholar_type'],0,$r['scholar_status'],$r['requirements_status'],$r['graduated_at'],$t,$t]);$copied++;}$data=['records_advanced'=>$copied];break;
+            default: throw new RuntimeException('This operation is not implemented for the local MySQL backend: '.$name);
+        }
+        $pdo->commit();respond(['data'=>$data]);
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();respond(['error'=>$e->getMessage()],400);}
+}
+
+function storageEndpoint(string $action): never {
+    $u=requireUser();$base=__DIR__.'/private_uploads';if(!is_dir($base))mkdir($base,0700,true);
+    if($action==='upload'){
+        if(empty($_FILES['file'])||$_FILES['file']['error']!==UPLOAD_ERR_OK)respond(['error'=>'Choose a file smaller than 2 MB.'],422);
+        $file=$_FILES['file'];if($file['size']>2*1024*1024)respond(['error'=>'File must be smaller than 2 MB.'],422);
+        $mime=(new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);$ext=strtolower(pathinfo($file['name'],PATHINFO_EXTENSION));$allowed=['pdf'=>'application/pdf','png'=>'image/png','jpg'=>'image/jpeg','jpeg'=>'image/jpeg','webp'=>'image/webp'];if(!isset($allowed[$ext])||$allowed[$ext]!==$mime)respond(['error'=>'Only PDF, PNG, JPG, and WebP files are allowed.'],422);
+        $bucket=preg_replace('/[^a-z0-9_-]/i','',(string)($_POST['bucket']??''));$path=str_replace('\\','/',(string)($_POST['path']??''));$path=implode('/',array_filter(array_map(fn($p)=>preg_replace('/[^a-zA-Z0-9._-]/','',$p),explode('/',$path))));if($bucket!=='renewal-documents'||!str_starts_with($path,(string)$u['id'].'/'))respond(['error'=>'Invalid private upload path.'],403);
+        $dest=$base.'/'.$bucket.'/'.$path;$dir=dirname($dest);if(!is_dir($dir))mkdir($dir,0700,true);if(!move_uploaded_file($file['tmp_name'],$dest))respond(['error'=>'Could not store the uploaded file.'],500);respond(['path'=>$path]);
+    }
+    if($action==='remove'){$input=body();$bucket=(string)($input['bucket']??'');if($bucket!=='renewal-documents')respond(['error'=>'Invalid file collection.'],400);foreach(($input['paths']??[]) as $path){$path=str_replace('\\','/',(string)$path);if($u['role']!=='admin'&&!str_starts_with($path,(string)$u['id'].'/'))respond(['error'=>'Not allowed.'],403);$parts=array_filter(explode('/',$path),fn($part)=>$part!==''&&$part!=='.'&&$part!=='..');$safe=implode('/',$parts);$file=$base.'/'.$bucket.'/'.$safe;if(is_file($file))@unlink($file);}respond(['ok'=>true]);}
+    if($action==='link'||$action==='file'){$bucket=(string)($_GET['bucket']??'renewal-documents');$path=(string)($_GET['path']??'');$parts=explode('/',$path);if(!in_array($bucket,['renewal-documents','application-files'],true)||count($parts)<2||str_contains($path,'..')||!preg_match('#^[0-9]+/[A-Za-z0-9._/-]+$#',$path))respond(['error'=>'File not found.'],404);$studentId=(int)$parts[0];if($u['role']!=='admin'&&(int)$u['id']!==$studentId)respond(['error'=>'Not allowed.'],403);if($bucket==='renewal-documents'){$q=db()->prepare('SELECT file_path,file_name FROM renewal_documents WHERE student_id=? AND file_path=?');$q->execute([$studentId,$path]);}else{$q=db()->prepare('SELECT file_path,file_name FROM applications WHERE student_id=? AND file_path=?');$q->execute([$studentId,$path]);}$doc=$q->fetch();if(!$doc)respond(['error'=>'File record not found.'],404);$file=$base.'/'.$bucket.'/'.$path;if(!is_file($file))respond(['error'=>'File is missing from XAMPP storage.'],404);if($action==='link')respond(['url'=>'/api/storage/file?bucket='.rawurlencode($bucket).'&path='.rawurlencode($path)]);header('Content-Type: '.((new finfo(FILEINFO_MIME_TYPE))->file($file)?:'application/octet-stream'));header('Content-Disposition: inline; filename="'.str_replace('"','',basename($doc['file_name'])).'"');header('X-Content-Type-Options: nosniff');readfile($file);exit;}
+    respond(['error'=>'Unknown file operation.'],404);
+}
+
+$path=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)?:'/';
+try {
+    if($path==='/api/health') { db()->query('SELECT 1'); respond(['ok'=>true,'database'=>'scholarship_hub']); }
+    if(str_starts_with($path,'/api/auth/')) authEndpoint(substr($path,10));
+    if($path==='/api/query') queryEndpoint();
+    if($path==='/api/rpc') rpcEndpoint();
+    if(str_starts_with($path,'/api/storage/')) storageEndpoint(substr($path,13));
+    respond(['error'=>'API route not found.'],404);
+} catch(Throwable $e) { respond(['error'=>'Backend error: '.$e->getMessage()],500); }

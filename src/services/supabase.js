@@ -1,4 +1,8 @@
-// Supabase client instance and cloud connectivity helpers
+// Select Supabase for production or the local PHP/MySQL bridge for XAMPP.
+import mysqlClient from './mysqlClient.js';
+
+const useLocalMysql = import.meta.env.VITE_BACKEND === 'mysql';
+export const isMysqlBackend = useLocalMysql;
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -13,8 +17,9 @@ const isPlaceholder = val =>
 
 // Only initialize Supabase if valid, non-placeholder credentials are provided.
 // If not configured, ScholarHub seamlessly runs in offline local demo mode.
-export const supabase =
-  !isPlaceholder(supabaseUrl) && !isPlaceholder(supabaseKey) && window.supabase?.createClient
+export const supabase = useLocalMysql
+  ? mysqlClient
+  : !isPlaceholder(supabaseUrl) && !isPlaceholder(supabaseKey) && window.supabase?.createClient
     ? window.supabase.createClient(supabaseUrl.trim(), supabaseKey.trim())
     : null;
 
@@ -32,6 +37,14 @@ export const cloudReady = () => {
 // Probe Auth from the page itself so a failed login can distinguish a
 // browser-side request block from an Auth/API response. Never return the key.
 export const checkSupabaseAuthHealth = async () => {
+  if (useLocalMysql) {
+    try {
+      const response = await fetch('/api/health', { cache: 'no-store' });
+      return { configured: true, reachable: response.ok, status: response.status };
+    } catch (error) {
+      return { configured: true, reachable: false, status: null, errorName: error?.name || 'Error' };
+    }
+  }
   if (!supabase || isPlaceholder(supabaseUrl) || isPlaceholder(supabaseKey)) {
     return { configured: false, reachable: false, status: null };
   }

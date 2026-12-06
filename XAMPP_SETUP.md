@@ -1,0 +1,47 @@
+# Local XAMPP / MySQL mode
+
+ScholarHub uses Supabase on Vercel. Local development can instead use the
+included PHP API with XAMPP MySQL; uploaded renewal files stay private under
+`xampp-api/private_uploads/` and only their metadata/path is stored in MySQL.
+
+## Start the local app
+
+1. In XAMPP Control Panel, start **MySQL**. Apache is not needed for this local
+   Vite + PHP development setup.
+2. Confirm phpMyAdmin has the `scholarship_hub` database and its existing
+   tables. The PHP API does not drop or recreate tables.
+3. In the project root, create or edit `.env.local` and add:
+
+   ```dotenv
+   VITE_BACKEND=mysql
+   VITE_ADMIN_EMAIL=your-own-email@example.com
+   ```
+
+   Do not copy Supabase service-role keys into this file.
+4. Open one terminal in the project root and run:
+
+   ```powershell
+   C:\xampp\php\php.exe -S 127.0.0.1:8001 xampp-api/router.php
+   ```
+
+5. In another terminal, run `npm run dev`, then open `http://localhost:8080`.
+   The browser reaches the PHP API through Vite's `/api` proxy; PHP connects to
+   XAMPP MySQL at `127.0.0.1:3306`.
+
+The default local DB connection is database `scholarship_hub`, user `root`, no
+password, matching a standard XAMPP install. If yours differs, set the
+`SCHOLAR_DB_HOST`, `SCHOLAR_DB_PORT`, `SCHOLAR_DB_NAME`, `SCHOLAR_DB_USER`, and
+`SCHOLAR_DB_PASSWORD` variables in the environment used to launch PHP.
+
+## Account notes
+
+Register the email set in `VITE_ADMIN_EMAIL` through the app to create your
+local administrator account. Other registrations receive the student role.
+Existing users can sign in with the password they already set if the MySQL
+`users.password` value is a PHP password hash. New registrations are stored in
+`users` using `password_hash`. This local API cannot send password recovery
+email; an administrator must reset a password through a trusted local process.
+Do not expose this development API to the public internet.
+
+With `VITE_BACKEND` unset, the app continues using Supabase, so the Vercel
+deployment remains on its current hosted backend.

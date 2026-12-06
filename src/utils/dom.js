@@ -13,6 +13,7 @@ export const sanitizeMediaUrl = (value, allowPdf = false) => {
   const url = String(value || '').trim();
   if (!url) return '';
   if (/^https:\/\//i.test(url) || /^blob:/i.test(url)) return url;
+  if (/^\/api\/storage\/file\?bucket=(?:renewal-documents|application-files)&path=[a-zA-Z0-9%._\/-]+$/i.test(url)) return url;
   if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(url)) return url;
   if (allowPdf && /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/i.test(url)) return url;
   return '';

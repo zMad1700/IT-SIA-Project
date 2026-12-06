@@ -6,6 +6,8 @@ dist/
 
 .vercel
 .env*
+xampp-api/private_uploads/
+xampp-api/private_sessions/
 
 # Keep local scholarship workbook data out of future commits
 CJC-Renewal-1st-sem-2026-27.xlsx

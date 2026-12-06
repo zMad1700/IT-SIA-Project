@@ -2,7 +2,7 @@
 
 import { icon, escapeHtml, userAvatar, sanitizeMediaUrl } from '../utils/dom.js';
 import { schools } from '../config/constants.js';
-import { supabase } from '../services/supabase.js';
+import { supabase, isMysqlBackend } from '../services/supabase.js';
 import { getAccounts, saveAccounts } from '../services/storage.js';
 import { getCurrentUser, hashPassword, profileFields } from '../services/auth.js';
 import { saveTermAccount } from '../services/academicTerms.js';
@@ -125,7 +125,7 @@ export const openAddScholarModal = () => {
             <input id="add-email" class="pill-input" type="email" placeholder="student@university.edu" required>
           </div>
 
-          ${supabase ? '' : `<div class="modern-field"><label>Temporary Password</label><input id="add-password" class="pill-input" type="password" minlength="6" placeholder="At least 6 characters" required></div>`}
+          ${isMysqlBackend ? `<div class="modern-field"><label>Temporary Password</label><input id="add-password" class="pill-input" type="password" minlength="8" placeholder="At least 8 characters" required></div>` : supabase ? '' : `<div class="modern-field"><label>Temporary Password</label><input id="add-password" class="pill-input" type="password" minlength="6" placeholder="At least 6 characters" required></div>`}
 
           <div class="modal-actions-row">
             <button class="secondary-pill-btn modal-cancel" type="button">Cancel</button>
@@ -181,6 +181,15 @@ export const openAddScholarModal = () => {
       registeredAt: new Date().toISOString(),
       addedByAdmin: true
     };
+
+    if (isMysqlBackend) {
+      const { error } = await supabase.auth.admin.createUser({ email, password: modal.querySelector('#add-password').value, user_metadata: profileFields(account) });
+      if (error) return showToast(`Could not add scholar: ${error.message}`, 'error');
+      close();
+      showToast(`Scholar ${account.name} was added to MySQL. Give them the temporary password securely.`, 'success');
+      navigateTo('active-scholars');
+      return;
+    }
 
     if (supabase) {
       const { error } = await supabase.auth.signInWithOtp({
@@ -479,7 +488,9 @@ export const openApplicationInspectionModal = (application, applicant, program, 
     docList.push({
       label: 'Application Proof Attachment',
       name: application.file_name,
-      data: application.file_data || null,
+      data: application.file_path
+        ? `/api/storage/file?bucket=application-files&path=${encodeURIComponent(application.file_path)}`
+        : application.file_data || null,
       source: 'Direct Application Upload',
       date: application.submitted_at || application.created_at
     });
