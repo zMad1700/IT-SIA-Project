@@ -10596,31 +10596,59 @@ body.dark .field-label {
   }
 }
 
-/* Registered account rows: keep classification controls grouped and aligned. */
-.registered-account-head,
-.registered-account-row {
-  grid-template-columns:
-    minmax(150px, 1.35fr)
-    minmax(175px, 1.5fr)
-    minmax(150px, 1.1fr)
-    minmax(155px, 1.4fr)
-    minmax(78px, 0.62fr)
-    minmax(110px, 0.9fr)
-    minmax(225px, 2.1fr);
-  gap: 16px;
-  min-width: 1120px;
+/* Registered account table fits desktop widths and becomes cards on phones. */
+.registered-account-page .modern-data-table-wrap {
+  overflow-x: hidden;
 }
 
-.registered-account-row {
-  min-height: 92px;
-  padding-top: 14px;
-  padding-bottom: 14px;
+.registered-account-page .registered-account-head,
+.registered-account-page .registered-account-row {
+  box-sizing: border-box;
+  grid-template-columns:
+    minmax(125px, 1.15fr)
+    minmax(140px, 1.3fr)
+    minmax(130px, 1.05fr)
+    minmax(130px, 1.15fr)
+    minmax(64px, 0.55fr)
+    minmax(96px, 0.85fr)
+    minmax(195px, 1.7fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.registered-account-page .registered-account-head {
+  padding-right: 14px;
+  padding-left: 14px;
+  font-size: 10px;
+  letter-spacing: 0.45px;
+}
+
+.registered-account-page .registered-account-row {
+  min-height: 84px;
+  padding: 12px 14px;
+}
+
+.registered-account-page .registered-account-row > *,
+.registered-account-page .registered-account-head > * {
+  min-width: 0;
+}
+
+.registered-account-page .student-user-cell {
+  gap: 8px;
+}
+
+.registered-account-page .student-user-cell strong,
+.registered-account-page .email-cell,
+.registered-account-page .school-course-cell,
+.registered-account-page .date-cell {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .registered-actions-cell {
   display: grid;
   min-width: 0;
-  gap: 8px;
+  gap: 7px;
 }
 
 .registered-action-top,
@@ -10628,15 +10656,15 @@ body.dark .field-label {
   display: grid;
   min-width: 0;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .registered-action-top {
-  grid-template-columns: minmax(0, 1fr) 36px;
+  grid-template-columns: minmax(0, 1fr) 32px;
 }
 
 .registered-classification-control {
-  grid-template-columns: minmax(0, 1fr) 58px;
+  grid-template-columns: minmax(0, 1fr) 54px;
 }
 
 .registered-actions-cell .table-edit-btn,
@@ -10644,38 +10672,39 @@ body.dark .field-label {
 .registered-actions-cell .delete-row {
   display: inline-flex;
   min-width: 0;
-  min-height: 36px;
+  min-height: 34px;
   align-items: center;
   justify-content: center;
   margin: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   white-space: nowrap;
 }
 
 .registered-actions-cell .table-edit-btn {
   width: 100%;
-  gap: 6px;
-  padding: 0 10px;
+  gap: 5px;
+  padding: 0 7px;
 }
 
 .registered-actions-cell .registered-classification-control .pill-select {
   width: 100%;
   min-width: 0;
-  min-height: 36px;
-  padding: 6px 26px 6px 10px;
+  min-height: 34px;
+  padding: 5px 23px 5px 8px;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 11px;
 }
 
 .registered-actions-cell .registered-save-btn {
-  width: 58px;
-  padding: 0 8px;
-  font-size: 12px;
+  width: 54px;
+  padding: 0 6px;
+  font-size: 11px;
 }
 
 .registered-actions-cell .delete-row {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 34px;
   padding: 0;
   color: var(--danger, #ef4444);
   background: color-mix(in srgb, var(--danger, #ef4444) 9%, var(--card));
@@ -10686,10 +10715,80 @@ body.dark .field-label {
   background: color-mix(in srgb, var(--danger, #ef4444) 16%, var(--card));
 }
 
-@media (max-width: 640px) {
-  .registered-account-head,
-  .registered-account-row {
-    min-width: 1120px;
+@media (max-width: 1100px) {
+  .registered-account-page .registered-account-head {
+    display: none;
+  }
+
+  .registered-account-page .modern-data-table-wrap {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .registered-account-page .table-body-rows {
+    display: grid;
+    gap: 12px;
+  }
+
+  .registered-account-page .registered-account-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    min-height: 0;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+
+  .registered-account-page .registered-account-row > * {
+    display: grid;
+    align-content: start;
+    gap: 5px;
+  }
+
+  .registered-account-page .registered-account-row > *::before {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.45px;
+    text-transform: uppercase;
+  }
+
+  .registered-account-page .registered-account-row > :nth-child(1) {
+    grid-column: 1 / -1;
+  }
+
+  .registered-account-page .registered-account-row > :nth-child(1)::before { content: 'Student'; }
+  .registered-account-page .registered-account-row > :nth-child(2)::before { content: 'Email address'; }
+  .registered-account-page .registered-account-row > :nth-child(3)::before { content: 'Scholarship status / type'; }
+  .registered-account-page .registered-account-row > :nth-child(4)::before { content: 'School & course'; }
+  .registered-account-page .registered-account-row > :nth-child(5)::before { content: 'Year'; }
+  .registered-account-page .registered-account-row > :nth-child(6)::before { content: 'Registered date'; }
+
+  .registered-account-page .registered-actions-cell {
+    grid-column: 1 / -1;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .registered-account-page .student-user-cell {
+    display: flex !important;
+    align-items: center;
+  }
+
+  .registered-account-page .student-user-cell::before {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .registered-account-page .registered-account-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .registered-account-page .registered-account-row > :nth-child(1),
+  .registered-account-page .registered-actions-cell {
+    grid-column: 1;
   }
 }
 

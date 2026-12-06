@@ -34,7 +34,7 @@ export const registeredAccountsPage = () => {
     ...new Set([...schools, ...registeredAccounts.map(account => account.school).filter(Boolean)])
   ];
 
-  app.innerHTML = `<div class="portal admin">
+  app.innerHTML = `<div class="portal admin registered-account-page">
     <div class="sidebar-backdrop"></div>
     ${sidebar(true, 'registered-accounts')}
     <div class="main">
