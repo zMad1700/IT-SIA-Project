@@ -421,6 +421,10 @@ export const deleteRenewalDocument = async ({ docId, user }) => {
   if (cloudReady() && typeof docId === 'number') {
     const { error } = await supabase.from('renewal_documents').delete().eq('id', docId);
     if (error) throw new Error(`Could not delete cloud document: ${error.message}`);
+    if (targetDoc.file_url && !/^(data:|blob:)/i.test(targetDoc.file_url)) {
+      const { error: fileError } = await supabase.storage.from('renewal-documents').remove([targetDoc.file_url]);
+      if (fileError) console.warn('Document record was deleted, but its stored file could not be removed:', fileError.message);
+    }
   }
 
   // Local storage purge

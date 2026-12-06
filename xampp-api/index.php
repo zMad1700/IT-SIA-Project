@@ -221,6 +221,9 @@ function queryEndpoint(): never {
         $result=[];
         foreach($rows as $row) {
             if (!is_array($row)) continue;
+            // Supabase notifications use UUID IDs, while the local MySQL
+            // table assigns numeric AUTO_INCREMENT IDs.
+            if ($table==='notifications') unset($row['id']);
             if (!$admin) {
                 if ($table==='applications') $row['student_id']=$user['id'];
                 if ($table==='renewal_documents') $row['student_id']=$user['id'];
@@ -289,7 +292,6 @@ function queryEndpoint(): never {
         if (!$where) respond(['error'=>'An update or delete needs a row filter.'],400);
         if (!$admin && $table==='profiles' && isset($input['payload']['role'])) respond(['error'=>'Only administrators may change account roles.'],403);
         if ($action==='delete') {
-            if (!$admin && $table==='notifications') $where[]='t.recipient_id='.(int)$user['id'];
             $stmt=$pdo->prepare('DELETE '.$alias.' FROM `'.$physical.'` '.$alias.$joins.$whereSql); $stmt->execute($params); respond(['data'=>[]]);
         }
         $payload=$input['payload']??[]; if(!is_array($payload)) respond(['error'=>'Invalid update data.'],400);
