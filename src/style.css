@@ -10646,8 +10646,7 @@ body.dark .field-label {
 }
 
 .registered-actions-cell {
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) 38px 38px;
+  display: flex;
   align-items: center;
   min-width: 0;
   gap: 7px;
@@ -10657,10 +10656,9 @@ body.dark .field-label {
   background: transparent;
 }
 
-.registered-action-top,
-.registered-classification-control {
-  display: contents;
-  min-width: 0;
+.registered-account-page .registered-account-row > .registered-actions-cell {
+  display: flex;
+  align-items: center;
 }
 
 .registered-actions-cell .table-edit-btn,
@@ -10678,15 +10676,14 @@ body.dark .field-label {
 }
 
 .registered-actions-cell .table-edit-btn {
-  grid-column: 1;
+  flex: 0 0 38px;
   width: 38px;
   padding: 0;
 }
 
-.registered-actions-cell .registered-classification-control .pill-select {
-  grid-column: 2;
-  grid-row: 1;
-  width: 100%;
+.registered-actions-cell > .pill-select {
+  flex: 1 1 90px;
+  width: auto;
   min-width: 0;
   min-height: 38px;
   height: 38px;
@@ -10696,14 +10693,14 @@ body.dark .field-label {
   font-size: 12px;
 }
 
-.registered-actions-cell .registered-save-btn {
-  grid-column: 3;
+.registered-actions-cell .registered-save-btn,
+.registered-actions-cell .delete-row {
+  flex: 0 0 38px;
   width: 38px;
   padding: 0;
 }
 
 .registered-actions-cell .delete-row {
-  grid-column: 4;
   width: 38px;
   height: 38px;
   padding: 0;
