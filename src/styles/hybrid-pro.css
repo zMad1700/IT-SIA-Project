@@ -546,3 +546,44 @@ body.dark .admin-access-toggle:hover {
     padding-top: 8px;
   }
 }
+
+/* Notification cards use a compact, consistent icon toolbar. */
+.notif-card-actions-col {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.notif-card-actions-col .notif-destination-btn,
+.notif-card-actions-col .notif-state-btn,
+.notif-card-actions-col .notif-delete-btn {
+  display: inline-grid;
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  place-items: center;
+  border-radius: 10px;
+}
+
+.notif-secondary-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.notif-card-actions-col .notif-delete-btn {
+  color: #dc4545;
+}
+
+@media (max-width: 768px) {
+  .notif-card-actions-col {
+    width: 100%;
+    padding-top: 9px;
+    border-top: 1px solid var(--line);
+  }
+}

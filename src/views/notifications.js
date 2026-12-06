@@ -187,23 +187,20 @@ export const notificationsPage = () => {
                             <button type="button" class="primary-pill-btn notif-destination-btn"
                               data-notif-destination="${destinationRoute}"
                               data-notif-id="${escapeHtml(item.id)}"
-                              title="Go to ${destinationLabel}">
-                              ${icon(destinationIcon, 14)}
-                              <span>${destinationLabel}</span>
+                              title="${destinationLabel}" aria-label="${destinationLabel}">
+                              ${icon(destinationIcon, 17)}
                             </button>
                             <div class="notif-secondary-actions">
-                              <button type="button" class="secondary-pill-btn"
+                              <button type="button" class="secondary-pill-btn notif-state-btn"
                                 data-toggle-notif-read="${escapeHtml(item.id)}"
-                                style="padding:6px 10px;font-size:11.5px;"
-                                title="${isRead ? 'Mark as unread' : 'Mark as read'}">
-                                ${icon(isRead ? 'rotate-ccw' : 'check', 13)}
-                                <span>${isRead ? 'Unread' : 'Read'}</span>
+                                title="${isRead ? 'Mark as unread' : 'Mark as read'}"
+                                aria-label="${isRead ? 'Mark as unread' : 'Mark as read'}">
+                                ${icon(isRead ? 'rotate-ccw' : 'check', 16)}
                               </button>
-                              <button type="button" class="table-delete-btn"
+                              <button type="button" class="table-delete-btn notif-delete-btn"
                                 data-delete-notif="${escapeHtml(item.id)}"
-                                style="padding:6px 9px;"
-                                title="Delete this notification">
-                                ${icon('trash-2', 13)}
+                                title="Delete this notification" aria-label="Delete this notification">
+                                ${icon('trash-2', 16)}
                               </button>
                             </div>
                           </div>
