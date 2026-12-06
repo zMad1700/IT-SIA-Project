@@ -10789,11 +10789,77 @@ body.dark .field-label {
 @media (max-width: 560px) {
   .registered-account-page .registered-account-row {
     grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
   }
 
   .registered-account-page .registered-account-row > :nth-child(1),
   .registered-account-page .registered-actions-cell {
     grid-column: 1;
+  }
+
+  .registered-account-page .registered-actions-cell {
+    grid-template-columns: 38px minmax(0, 1fr) 38px 38px;
+    align-items: center;
+    gap: 7px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .registered-account-page .registered-actions-cell::before {
+    content: none;
+  }
+
+  .registered-account-page .registered-action-top {
+    display: contents;
+  }
+
+  .registered-account-page .registered-classification-control {
+    display: contents;
+  }
+
+  .registered-account-page .registered-actions-cell .table-edit-btn,
+  .registered-account-page .registered-actions-cell .delete-row,
+  .registered-account-page .registered-actions-cell .registered-classification-control .pill-select,
+  .registered-account-page .registered-actions-cell .registered-save-btn {
+    min-height: 38px;
+    height: 38px;
+    border-radius: 9px;
+  }
+
+  .registered-account-page .registered-actions-cell .table-edit-btn {
+    grid-column: 1;
+    width: 38px;
+    padding: 0;
+  }
+
+  .registered-account-page .registered-actions-cell .delete-row {
+    grid-column: 4;
+    width: 38px;
+  }
+
+  .registered-account-page .registered-actions-cell .registered-classification-control .pill-select {
+    grid-column: 2;
+    width: 100%;
+    min-width: 0;
+    padding: 6px 24px 6px 9px;
+    font-size: 12px;
+  }
+
+  .registered-account-page .registered-actions-cell .registered-classification-control .pill-select {
+    grid-row: 1;
+  }
+
+  .registered-account-page .registered-actions-cell .registered-save-btn {
+    grid-column: 3;
+    width: 38px;
+    padding: 0;
+  }
+
+  .registered-account-page .registered-actions-cell .registered-action-label {
+    display: none;
   }
 }
 
