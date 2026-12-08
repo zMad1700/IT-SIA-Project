@@ -19,6 +19,11 @@ empty hosted database because the dump includes `DROP TABLE IF EXISTS` lines.
 Only transfer student data if the school approves that transfer; use test
 accounts for initial checks.
 
+After importing the schema into the new database, also import
+`xampp-api/seed_reference_data.sql`. It adds only the eight school names used
+by the app, so registration and Excel imports can resolve a school. It contains
+no student or account records.
+
 ## PHP host settings
 
 Set these values in the hosting control panel's PHP environment settings. Use

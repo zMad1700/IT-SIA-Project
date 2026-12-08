@@ -10,6 +10,8 @@ included PHP API with XAMPP MySQL; uploaded renewal files stay private under
    Vite + PHP development setup.
 2. Confirm phpMyAdmin has the `scholarship_hub` database and its existing
    tables. The PHP API does not drop or recreate tables.
+   If starting with a new empty database, import `xampp-api/mysql_schema.sql`
+   first, then `xampp-api/seed_reference_data.sql` for the app's school list.
 3. In the project root, create or edit `.env.local` and add:
 
    ```dotenv

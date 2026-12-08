@@ -1,6 +1,7 @@
 // Client-side Excel API Service for importing, parsing, and exporting scholar spreadsheets
 import * as XLSX from 'xlsx';
 import { getAccounts, getPendingExcelImports, savePendingExcelImports } from './storage.js';
+import { cloudReady, isMysqlBackend, supabase } from './supabase.js';
 
 export const normalizeYearLevel = val => {
   if (!val) return '1st Year';
@@ -162,7 +163,7 @@ export const parseExcelFile = async fileInput => {
 };
 
 /**
- * Commits the parsed scholars to Supabase (if available) and localStorage
+ * Commits imported scholars to the active database before updating the local cache.
  * @param {any[]} scholars
  * @returns {Promise<{ success: boolean, count: number }>}
  */
@@ -192,8 +193,131 @@ export const importScholarsApi = async scholars => {
   });
 
   if (!newImports.length) throw new Error('No new students to import. Their emails may already exist in the roster or pending queue.');
+  if (cloudReady() && supabase) {
+    const rows = newImports.map(item => ({
+      name: item.name,
+      email: item.email,
+      first_name: item.firstName || null,
+      middle_name: item.middleName || null,
+      last_name: item.lastName || null,
+      phone: item.phone || null,
+      sex: item.sex || null,
+      purok: item.purok || null,
+      barangay: item.barangay || null,
+      municipality: item.municipality || null,
+      school: item.school || null,
+      course: item.course || null,
+      year_level: item.yearLevel || item.year || null
+    }));
+    let data;
+    if (isMysqlBackend) {
+      const { data: result, error } = await supabase.rpc('rpc_import_pending_scholar_rows', { p_rows: rows });
+      if (error) throw new Error(`Could not save the Excel import queue: ${error.message}`);
+      data = result?.imports;
+    } else {
+      const { data: result, error } = await supabase.from('pending_scholar_imports').insert(rows).select('*');
+      if (error) throw new Error(`Could not save the Excel import queue: ${error.message}`);
+      data = result;
+    }
+    if (!Array.isArray(data) || data.length !== rows.length) {
+      throw new Error('The API did not confirm that every Excel row was saved. Refresh the queue before trying again.');
+    }
+    const originals = new Map(newImports.map(item => [item.email.toLowerCase(), item]));
+    const savedImports = data.map(row => {
+      const original = originals.get(String(row.email || '').toLowerCase()) || {};
+      return {
+        ...original,
+        ...row,
+        firstName: row.first_name || original.firstName || '',
+        middleName: row.middle_name || original.middleName || '',
+        lastName: row.last_name || original.lastName || '',
+        yearLevel: row.year_level || original.yearLevel || '',
+        id: row.id
+      };
+    });
+    savePendingExcelImports([...pending, ...savedImports]);
+    return { success: true, count: savedImports.length };
+  }
+
   savePendingExcelImports([...pending, ...newImports]);
   return { success: true, count: newImports.length };
+};
+
+const toScholarAccount = row => ({
+  id: row.id,
+  email: row.email,
+  name: row.name,
+  firstName: row.first_name || row.firstName || '',
+  middleName: row.middle_name || row.middleName || '',
+  lastName: row.last_name || row.lastName || '',
+  phone: row.phone || '',
+  sex: row.sex || '',
+  purok: row.purok || '',
+  barangay: row.barangay || '',
+  municipality: row.municipality || '',
+  school: row.school || '',
+  course: row.course || '',
+  yearLevel: row.year_level || row.yearLevel || '',
+  year: row.year_level || row.yearLevel || '',
+  scholarType: 'New scholar',
+  scholarshipStatus: 'Scholar',
+  scholarStatus: 'Active',
+  requirementsStatus: 'Complete',
+  approvalStatus: 'Approved',
+  importedFromExcel: true,
+  addedByAdmin: true,
+  role: 'user',
+  registeredAt: row.created_at || new Date().toISOString()
+});
+
+export const approveExcelImport = async record => {
+  if (!record?.id || !record?.email) throw new Error('The pending import is missing its database ID or email. Refresh the page and try again.');
+  if (cloudReady() && supabase) {
+    if (isMysqlBackend) {
+      const { data, error } = await supabase.rpc('rpc_approve_pending_scholar_import', { p_import_id: Number(record.id) });
+      if (error) throw new Error(error.message);
+      if (!data?.account) throw new Error('The API did not return the newly approved scholar.');
+      return toScholarAccount(data.account);
+    }
+
+    const profile = {
+      email: record.email,
+      name: record.name,
+      first_name: record.first_name || record.firstName || null,
+      middle_name: record.middle_name || record.middleName || null,
+      last_name: record.last_name || record.lastName || null,
+      phone: record.phone || null,
+      sex: record.sex || null,
+      purok: record.purok || null,
+      barangay: record.barangay || null,
+      municipality: record.municipality || null,
+      school: record.school || null,
+      course: record.course || null,
+      year_level: record.year_level || record.yearLevel || null,
+      scholar_type: 'New scholar',
+      scholar_status: 'Active',
+      requirements_status: 'Complete',
+      added_by_admin: true,
+      role: 'user'
+    };
+    const { data, error } = await supabase.from('profiles').upsert(profile, { onConflict: 'email' }).select('*').single();
+    if (error) throw new Error(`Could not create the scholar record: ${error.message}`);
+    const { error: queueError } = await supabase.from('pending_scholar_imports').update({ status: 'Approved' }).eq('id', record.id);
+    if (queueError) throw new Error(`The scholar record was created, but the import queue could not be updated: ${queueError.message}`);
+    return toScholarAccount(data);
+  }
+  return toScholarAccount(record);
+};
+
+export const rejectExcelImport = async record => {
+  if (!record?.id) throw new Error('The pending import is missing its database ID. Refresh the page and try again.');
+  if (cloudReady() && supabase) {
+    const query = isMysqlBackend
+      ? supabase.rpc('rpc_reject_pending_scholar_import', { p_import_id: Number(record.id) })
+      : supabase.from('pending_scholar_imports').update({ status: 'Rejected' }).eq('id', record.id);
+    const { error } = await query;
+    if (error) throw new Error(`Could not reject this import: ${error.message}`);
+  }
 };
 
 /**

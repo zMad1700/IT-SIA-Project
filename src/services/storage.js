@@ -176,36 +176,6 @@ export const savePendingExcelImports = imports => {
   } catch (error) {
     console.warn('Could not save pending Excel imports:', error);
   }
-  if (isMysqlBackend && supabase) {
-    // Mirror the admin queue by email so spreadsheet imports survive refreshes.
-    supabase.from('pending_scholar_imports').select('id,email').then(async ({ data, error }) => {
-      if (error) return console.warn('Could not load the MySQL import queue:', error.message);
-      const existing = data || [];
-      const wantedEmails = new Set(pending.map(item => item.email?.toLowerCase()).filter(Boolean));
-      const keepEmails = new Set(existing.map(item => item.email?.toLowerCase()).filter(Boolean));
-      const removedIds = existing.filter(item => !wantedEmails.has(item.email?.toLowerCase())).map(item => item.id);
-      if (removedIds.length) await supabase.from('pending_scholar_imports').delete().in('id', removedIds);
-      const added = pending.filter(item => !keepEmails.has(item.email?.toLowerCase())).map(item => ({
-        name: item.name || `${item.firstName || ''} ${item.lastName || ''}`.trim() || item.email,
-        email: item.email,
-        first_name: item.firstName || item.first_name || null,
-        middle_name: item.middleName || item.middle_name || null,
-        last_name: item.lastName || item.last_name || null,
-        phone: item.phone || null,
-        sex: item.sex || null,
-        purok: item.purok || null,
-        barangay: item.barangay || null,
-        municipality: item.municipality || null,
-        school: item.school || null,
-        course: item.course || null,
-        year_level: item.yearLevel || item.year_level || null
-      }));
-      if (added.length) {
-        const { error: insertError } = await supabase.from('pending_scholar_imports').insert(added);
-        if (insertError) console.warn('Could not save the MySQL import queue:', insertError.message);
-      }
-    });
-  }
 };
 
 const getLocallyApprovedExcelImports = () => {

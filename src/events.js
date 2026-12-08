@@ -145,6 +145,8 @@ const getSignInExceptionMessage = async error => {
 import {
   parseExcelFile,
   importScholarsApi,
+  approveExcelImport,
+  rejectExcelImport,
   exportScholarsApi,
   downloadExcelTemplate
 } from './services/excel.js';
@@ -702,6 +704,18 @@ export const bind = () => {
           targetAccounts = getAdminDetailAccounts();
         }
         await withLoading(btn, async () => {
+          if (cloudReady()) {
+            await loadCloudWorkspace(getCurrentUser());
+            if (route === 'scholars') {
+              adminDetail('scholars');
+              targetAccounts = getAdminDetailAccounts();
+            } else if (route === 'active-scholars') {
+              adminDetail('scholarships');
+              targetAccounts = getAdminDetailAccounts();
+            } else if (route === 'overview') {
+              targetAccounts = getTermRoster();
+            }
+          }
           const count = (targetAccounts && targetAccounts.length)
             ? targetAccounts.length
             : getAccounts().filter(a => a.role === 'user').length;
@@ -1019,7 +1033,7 @@ export const bind = () => {
   });
 
   document.querySelectorAll('[data-approve-excel-scholar]').forEach(button => {
-    button.onclick = () => {
+    button.onclick = async () => {
       const email = button.dataset.approveExcelScholar?.toLowerCase();
       const pending = getPendingExcelImports();
       const record = pending.find(item => item.email?.toLowerCase() === email);
@@ -1031,20 +1045,17 @@ export const bind = () => {
       const schoolCount = accounts.filter(account => account.role === 'user' && account.school === record.school).length;
       if (schoolCount >= 100) return showToast(`${record.school} has reached the 100-student limit.`, 'error');
 
-      const approved = {
-        ...record,
-        id: `excel-import-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        scholarType: 'New scholar',
-        scholarshipStatus: 'Scholar',
-        scholarStatus: 'Active',
-        approvalStatus: 'Approved',
-        importedFromExcel: true,
-        role: 'user'
-      };
-      saveAccounts([...accounts, approved]);
-      savePendingExcelImports(pending.filter(item => item.email?.toLowerCase() !== email));
-      showToast(`${record.name} approved and added to New Scholars.`, 'success');
-      adminDetail('scholars');
+      try {
+        await withLoading(button, async () => {
+          const approved = await approveExcelImport(record);
+          saveAccounts([...accounts, approved]);
+          savePendingExcelImports(pending.filter(item => item.email?.toLowerCase() !== email));
+        }, 'Approving...');
+        showToast(`${record.name} approved and added to New Scholars.`, 'success');
+        adminDetail('scholars');
+      } catch (error) {
+        showToast(`Approval failed: ${error.message || 'The database did not confirm the change.'}`, 'error');
+      }
     };
   });
 
@@ -1060,10 +1071,15 @@ export const bind = () => {
         details: 'This only removes the pending import. It does not change Active Scholar records.',
         confirmText: 'Reject Import',
         type: 'danger',
-        onConfirm: () => {
-          savePendingExcelImports(pending.filter(item => item.email?.toLowerCase() !== email));
-          showToast(`${record.name} was removed from pending approval.`, 'info');
-          adminDetail('scholars');
+        onConfirm: async () => {
+          try {
+            await rejectExcelImport(record);
+            savePendingExcelImports(pending.filter(item => item.email?.toLowerCase() !== email));
+            showToast(`${record.name} was removed from pending approval.`, 'info');
+            adminDetail('scholars');
+          } catch (error) {
+            showToast(`Rejection failed: ${error.message || 'The database did not confirm the change.'}`, 'error');
+          }
         }
       });
     };
