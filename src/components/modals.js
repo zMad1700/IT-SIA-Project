@@ -376,10 +376,10 @@ export const openApplicationModal = (program, student, onSubmitted) => {
           <div class="modern-field">
             <label>Proof of Enrollment Attachment (COR or ID)</label>
             <div class="upload-dropzone-pill">
-              <label for="apply-proof-file" class="secondary-pill-btn file-upload-trigger">
+            <label for="apply-proof-file" class="secondary-pill-btn file-upload-trigger">
                 ${icon('paperclip', 14)}
                 <span>Select Document (PDF/Image)</span>
-                <input id="apply-proof-file" type="file" accept=".pdf,image/*" hidden>
+                <input id="apply-proof-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden>
               </label>
               <span id="apply-file-label" class="file-name-indicator">No file attached (optional in demo)</span>
             </div>
@@ -434,6 +434,15 @@ export const openApplicationModal = (program, student, onSubmitted) => {
     const income = modal.querySelector('#apply-income').value;
     const statement = modal.querySelector('#apply-statement').value.trim();
     const file = fileInput.files[0];
+    if (file) {
+      const allowedTypes = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
+      const allowedExtensions = new Set(['pdf', 'png', 'jpg', 'jpeg', 'webp']);
+      const extension = file.name.split('.').pop()?.toLowerCase();
+      if (file.size > 5 * 1024 * 1024) return showToast('Choose a PDF or image smaller than 5 MB.', 'warning');
+      if (!allowedExtensions.has(extension) || (file.type && !allowedTypes.has(file.type.toLowerCase()))) {
+        return showToast('Choose a PDF, PNG, JPG, or WebP file.', 'warning');
+      }
+    }
     const fileName = file?.name || null;
     let fileData = null;
     if (file) {
@@ -447,8 +456,21 @@ export const openApplicationModal = (program, student, onSubmitted) => {
     const submitBtn = form.querySelector('.apply-submit-btn');
     submitBtn.disabled = true;
     submitBtn.innerHTML = `<span>Submitting...</span>`;
-    await onSubmitted?.({ gwa, income, statement, fileName, fileData });
-    close();
+    try {
+      const succeeded = await onSubmitted?.({ gwa, income, statement, fileName, fileData, file });
+      if (succeeded === false) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `${icon('send', 15)}<span>Submit Official Application</span>`;
+        window.lucide?.createIcons?.();
+        return;
+      }
+      close();
+    } catch (error) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = `${icon('send', 15)}<span>Submit Official Application</span>`;
+      window.lucide?.createIcons?.();
+      showToast(`Could not submit application: ${error.message || 'Please try again.'}`, 'error');
+    }
   });
 };
 
@@ -488,9 +510,9 @@ export const openApplicationInspectionModal = (application, applicant, program, 
     docList.push({
       label: 'Application Proof Attachment',
       name: application.file_name,
-      data: application.file_path
-        ? `/api/storage/file?bucket=application-files&path=${encodeURIComponent(application.file_path)}`
-        : application.file_data || null,
+      data: application.file_access_url || (application.file_path
+        ? (isMysqlBackend ? `/api/storage/file?bucket=application-files&path=${encodeURIComponent(application.file_path)}` : null)
+        : application.file_data || null),
       source: 'Direct Application Upload',
       date: application.submitted_at || application.created_at
     });

@@ -301,6 +301,17 @@ export const getRenewalDocumentAccessUrl = async doc => {
   return data.signedUrl;
 };
 
+export const getApplicationDocumentAccessUrl = async application => {
+  const path = application?.file_path;
+  if (!path) throw new Error('This application has no attached file.');
+  if (/^(data:|blob:|https:\/\/|\/api\/storage\/file\?)/i.test(path)) return path;
+  if (!supabase || !cloudReady()) throw new Error('Sign in to the connected account to open this private file.');
+  const { data, error } = await supabase.storage.from('application-files').createSignedUrl(path, 3600);
+  if (error) throw error;
+  if (!data?.signedUrl) throw new Error('Could not create a secure link for the application file.');
+  return data.signedUrl;
+};
+
 /**
  * Review a submitted renewal document (Approve or Reject with feedback)
  * @param {Object} params

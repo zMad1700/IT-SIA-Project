@@ -153,6 +153,7 @@ import {
   uploadRenewalDocument,
   validateRenewalDocumentFile,
   getRenewalDocumentAccessUrl,
+  getApplicationDocumentAccessUrl,
   reviewRenewalDocument
 } from './services/documents.js';
 
@@ -2043,16 +2044,31 @@ export const bind = () => {
 
   // Inspection modal
   document.querySelectorAll('[data-inspect-application]').forEach(button => {
-    button.onclick = () => {
+    button.onclick = async () => {
       const appId = button.dataset.inspectApplication;
       const applications = getApplicationsCache();
       const application = applications.find(item => String(item.id) === String(appId));
       if (!application) return showToast('Application record not found.', 'error');
+      button.disabled = true;
+      let inspectedApplication = application;
+      if (application.file_path) {
+        try {
+          inspectedApplication = {
+            ...application,
+            file_access_url: isMysqlBackend
+              ? `/api/storage/file?bucket=application-files&path=${encodeURIComponent(application.file_path)}`
+              : await getApplicationDocumentAccessUrl(application)
+          };
+        } catch (error) {
+          showToast(`Could not open application attachment: ${error.message}`, 'warning');
+        }
+      }
+      button.disabled = false;
       const accounts = getAccounts();
       const applicant = accounts.find(account => (account.id && String(account.id) === String(application.student_id)) || account.email === application.student_id);
       const programs = getScholarshipCatalog();
       const program = programs.find(p => String(p.id) === String(application.scholarship_id));
-      openApplicationInspectionModal(application, applicant, program, async (action, remarks) => {
+      openApplicationInspectionModal(inspectedApplication, applicant, program, async (action, remarks) => {
         await handleApplicationDecision(application, action, remarks);
       });
     };
@@ -2386,23 +2402,41 @@ export const bind = () => {
       const program = programs.find(item => String(item.id) === String(programId));
       if (!program) return;
 
-      openApplicationModal(program, user, async ({ gwa, income, statement, fileName, fileData }) => {
+      openApplicationModal(program, user, async ({ gwa, income, statement, fileName, fileData, file }) => {
         if (cloudReady()) {
           const scholarshipId = Number(program.id);
+          let uploadedPath = null;
+          if (file && !isMysqlBackend) {
+            const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+/, '') || 'application-proof';
+            uploadedPath = `${user.id}/${scholarshipId}/${Date.now()}_${safeName}`;
+            const { error: uploadError } = await supabase.storage.from('application-files')
+              .upload(uploadedPath, file, { upsert: false, contentType: file.type || undefined });
+            if (uploadError) {
+              showToast(`Could not upload application file: ${uploadError.message}`, 'error');
+              return false;
+            }
+          }
           const { error } = await supabase.rpc('rpc_submit_application', {
             p_scholarship_id: scholarshipId,
-            ...(isMysqlBackend ? {
-              p_gwa: gwa,
-              p_household_income: income,
-              p_statement: statement,
-              p_file_name: fileName,
-              p_file_data: fileData
-            } : {})
+            p_gwa: Number(gwa),
+            p_household_income: income,
+            p_statement: statement,
+            p_file_path: isMysqlBackend ? null : uploadedPath,
+            p_file_name: fileName,
+            ...(isMysqlBackend ? { p_file_data: fileData } : {})
           });
-          if (error) return showToast(`Could not submit application: ${error.message}`, 'error');
+          if (error) {
+            if (uploadedPath && !isMysqlBackend) {
+              const { error: cleanupError } = await supabase.storage.from('application-files').remove([uploadedPath]);
+              if (cleanupError) console.warn('Could not remove an unsubmitted application attachment:', cleanupError.message);
+            }
+            showToast(`Could not submit application: ${error.message}`, 'error');
+            return false;
+          }
           await loadCloudWorkspace(user);
           showToast('Your scholarship application has been successfully submitted!', 'success');
-          return scholarshipsPage();
+          scholarshipsPage();
+          return true;
         }
 
         // Offline / Local Demo Mode Persistence
@@ -2431,6 +2465,7 @@ export const bind = () => {
         });
         showToast('Your scholarship application has been successfully submitted!', 'success');
         scholarshipsPage();
+        return true;
       });
     };
   });
