@@ -1185,7 +1185,10 @@ export const bind = () => {
         confirmText: 'Delete Account',
         type: 'danger',
         onConfirm: async () => {
-          if (cloudReady() && account.id) {
+          if (isMysqlBackend && account.id) {
+            const { error } = await supabase.from('profiles').delete().eq('id', account.id);
+            if (error) return showToast(`Could not delete local account: ${error.message}`, 'error');
+          } else if (cloudReady() && account.id) {
             const { error } = await supabase
               .from('profiles')
               .update({ scholar_status: 'Non-active' })

@@ -356,8 +356,30 @@ export const saveAccounts = accounts => {
       scholar_status: account.scholarStatus || 'Active',
       added_by_admin: Boolean(account.addedByAdmin)
     }));
-    supabase.from('profiles').upsert(profiles, { onConflict: 'email' }).then(({ error }) => {
-      if (error) console.warn('Could not save roster changes to local MySQL:', error.message);
+    supabase.from('profiles').upsert(profiles, { onConflict: 'email' }).then(({ data, error }) => {
+      if (error) {
+        console.warn('Could not save roster changes to local MySQL:', error.message);
+        return;
+      }
+      const importedIds = new Map((data || []).filter(row => row?.email && row?.id)
+        .map(row => [row.email.toLowerCase(), row.id]));
+      if (!importedIds.size) return;
+      const reconciled = [];
+      accountsCache = accountsCache.map(account => {
+        const id = importedIds.get(account.email?.toLowerCase());
+        if (id && String(account.id || '').startsWith('excel-import-')) {
+          const savedAccount = { ...account, id };
+          reconciled.push(savedAccount);
+          return savedAccount;
+        }
+        return account;
+      });
+      if (!reconciled.length) return;
+      try { localStorage.setItem('scholarHubAccounts', JSON.stringify(accountsCache)); }
+      catch (saveError) { console.warn('Could not refresh imported MySQL account IDs:', saveError); }
+      import('./academicTerms.js').then(({ reconcileAcademicTermStudentId }) => {
+        reconciled.forEach(account => reconcileAcademicTermStudentId(account.email, account.id, account));
+      }).catch(syncError => console.warn('Could not link imported scholar history to MySQL:', syncError));
     });
   }
 };

@@ -1,5 +1,5 @@
 import { getAccounts, saveAccounts } from './storage.js';
-import { supabase } from './supabase.js';
+import { supabase, isMysqlBackend } from './supabase.js';
 import { schools } from '../config/constants.js';
 import { isScholarAccount } from '../utils/scholarship.js';
 
@@ -20,6 +20,9 @@ const defaultTerm = () => {
 const termKey = term => `${term.academicYear}|${term.semester}`;
 const isScholar = isScholarAccount;
 const accountKey = account => String(account?.id || account?.email || '').toLowerCase();
+const isPersistedStudentId = id => isMysqlBackend
+  ? /^\d+$/.test(String(id || ''))
+  : /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(String(id || ''));
 
 const snapshotOf = account => ({
   studentId: account.id || null,
@@ -114,7 +117,7 @@ export const getTermRoster = (accounts = getAccounts(), key = getSelectedAcademi
     }
     if (additions.length) {
       syncCloudRecords(additions
-        .filter(item => item.studentId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.studentId))
+        .filter(item => isPersistedStudentId(item.studentId))
         .map(item => toCloudRecord(term, item)));
     }
   }
@@ -168,7 +171,7 @@ export const saveTermAccount = (account, patch, key = getSelectedAcademicTermKey
   const updated = { ...current, ...patch, studentId: account.id || current.studentId, email: account.email };
   term.records = [...term.records.filter(record => String(record.studentId || record.email).toLowerCase() !== id), updated];
   writeStore(terms);
-  if (updated.studentId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(updated.studentId)) {
+  if (isPersistedStudentId(updated.studentId)) {
     syncCloudRecords([toCloudRecord(term, updated)]);
   }
   return true;
@@ -181,7 +184,7 @@ export const removeTermAccount = (account, key = getSelectedAcademicTermKey()) =
   const id = accountKey(account);
   term.records = term.records.filter(record => String(record.studentId || record.email).toLowerCase() !== id);
   writeStore(terms);
-  if (supabase && account.id && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(account.id)) {
+  if (supabase && isPersistedStudentId(account.id)) {
     supabase.from('scholar_term_records').delete()
       .eq('student_id', account.id)
       .eq('academic_year', term.academicYear)
@@ -262,7 +265,7 @@ export const createNextAcademicTerm = () => {
         if (error) {
           console.warn('Atomic term advance RPC fell back to batch sync:', error.message);
           syncCloudRecords(record.records
-            .filter(item => item.studentId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.studentId))
+            .filter(item => isPersistedStudentId(item.studentId))
             .map(item => toCloudRecord(record, item)));
         }
       });
@@ -270,7 +273,7 @@ export const createNextAcademicTerm = () => {
   }
   if (!supabase || !advancesCurrentRoster) {
     syncCloudRecords(record.records
-      .filter(item => item.studentId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.studentId))
+      .filter(item => isPersistedStudentId(item.studentId))
       .map(item => toCloudRecord(record, item)));
   }
   return { term: record, alreadyExists: false };
@@ -326,7 +329,7 @@ export const randomizeSelectedSecondSemester = () => {
   term.records = term.records.map(record => ({ ...record, randomizedForDemo: true }));
   writeStore(terms);
   syncCloudRecords(term.records
-    .filter(record => record.studentId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(record.studentId))
+    .filter(record => isPersistedStudentId(record.studentId))
     .map(record => toCloudRecord(term, record)));
   return { inactive: inactiveTarget, transfers };
 };
@@ -361,9 +364,39 @@ export const mergeCloudAcademicTermRecords = rows => {
   writeStore(terms);
 };
 
+// Excel approvals use a temporary browser ID until the MySQL upsert returns
+// the real AUTO_INCREMENT user ID. Re-key that student's current term record
+// and persist the snapshot so term advancement remains database-backed.
+export const reconcileAcademicTermStudentId = (email, studentId, account) => {
+  if (!isPersistedStudentId(studentId) || !email) return;
+  const normalizedEmail = String(email).toLowerCase();
+  const terms = getAcademicTerms();
+  let matched = false;
+  terms.forEach(term => {
+    const records = term.records.filter(record =>
+      String(record.email || '').toLowerCase() === normalizedEmail ||
+      String(record.studentId || '').toLowerCase() === normalizedEmail
+    );
+    if (!records.length) return;
+    matched = true;
+    const reconciled = { ...records.at(-1), studentId, email };
+    term.records = [...term.records.filter(record => !records.includes(record)), reconciled];
+  });
+
+  if (!matched && account && isScholar(account)) {
+    const latest = terms.at(-1);
+    if (latest) latest.records.push(snapshotOf({ ...account, id: studentId }));
+  }
+  writeStore(terms);
+  const changedRecords = terms.flatMap(term => term.records
+    .filter(record => String(record.email || '').toLowerCase() === normalizedEmail && String(record.studentId) === String(studentId))
+    .map(record => toCloudRecord(term, record)));
+  syncCloudRecords(changedRecords);
+};
+
 export const syncAcademicTermsToCloud = () => {
   const records = getAcademicTerms().flatMap(term => term.records
-    .filter(item => item.studentId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.studentId))
+    .filter(item => isPersistedStudentId(item.studentId))
     .map(item => toCloudRecord(term, item)));
   syncCloudRecords(records);
 };
