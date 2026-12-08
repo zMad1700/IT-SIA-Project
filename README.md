@@ -6,6 +6,11 @@ The Supabase schema is in [supabase/schema.sql](supabase/schema.sql). Run it in 
 
 Copy `.env.example` to `.env` and set the Supabase URL and anon key to enable cloud authentication and data storage.
 
+For local XAMPP/MySQL development, see [XAMPP_SETUP.md](XAMPP_SETUP.md). To
+connect the deployed frontend to an online PHP/MySQL backend, see
+[MYSQL_ONLINE_DEPLOYMENT.md](MYSQL_ONLINE_DEPLOYMENT.md). XAMPP on a laptop is
+not an online database host.
+
 ## AI assistants
 
 ScholarHub has two student-facing AI helpers:

@@ -1,0 +1,17 @@
+Options -Indexes
+RewriteEngine On
+
+# Uploaded files, PHP sessions, and temporary uploads must never be served as static files.
+RewriteRule ^(?:private_uploads|private_sessions|upload_tmp)(?:/|$) - [F,END]
+
+# Route API calls to the PHP front controller.
+RewriteRule ^api(?:/.*)?$ index.php [QSA,END]
+
+# This host is only for the API; reject all other missing paths.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ - [F,END]
+
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>

@@ -2055,9 +2055,7 @@ export const bind = () => {
         try {
           inspectedApplication = {
             ...application,
-            file_access_url: isMysqlBackend
-              ? `/api/storage/file?bucket=application-files&path=${encodeURIComponent(application.file_path)}`
-              : await getApplicationDocumentAccessUrl(application)
+            file_access_url: await getApplicationDocumentAccessUrl(application)
           };
         } catch (error) {
           showToast(`Could not open application attachment: ${error.message}`, 'warning');

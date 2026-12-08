@@ -1,5 +1,5 @@
-// Select Supabase for production or the local PHP/MySQL bridge for XAMPP.
-import mysqlClient from './mysqlClient.js';
+// Select Supabase or the PHP/MySQL bridge (local XAMPP or hosted API).
+import mysqlClient, { mysqlApiUrl } from './mysqlClient.js';
 
 const useLocalMysql = import.meta.env.VITE_BACKEND === 'mysql';
 export const isMysqlBackend = useLocalMysql;
@@ -39,7 +39,7 @@ export const cloudReady = () => {
 export const checkSupabaseAuthHealth = async () => {
   if (useLocalMysql) {
     try {
-      const response = await fetch('/api/health', { cache: 'no-store' });
+      const response = await fetch(mysqlApiUrl('health'), { cache: 'no-store', credentials: 'include' });
       return { configured: true, reachable: response.ok, status: response.status };
     } catch (error) {
       return { configured: true, reachable: false, status: null, errorName: error?.name || 'Error' };

@@ -1,7 +1,9 @@
 // Supabase-shaped client for the local XAMPP/MySQL adapter. It keeps the app's
-// existing data calls intact while sending them to the PHP API in api/.
+// existing data calls intact while sending them to the PHP API.
+export const mysqlApiBaseUrl = String(import.meta.env.VITE_MYSQL_API_URL || '').trim().replace(/\/+$/, '');
+export const mysqlApiUrl = path => `${mysqlApiBaseUrl}/api/${String(path).replace(/^\/+/, '')}`;
 const request = async (path, options = {}) => {
-  const response = await fetch(`/api/${path}`, {
+  const response = await fetch(mysqlApiUrl(path), {
     credentials: 'include',
     ...options,
     headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...options.headers }
@@ -65,7 +67,7 @@ const mysqlClient = {
         catch (error) { return { data: null, error: { message: error.message } }; }
       },
       remove: async paths => { try { await request('storage/remove', { method: 'POST', body: JSON.stringify({ bucket, paths }) }); return { data: paths, error: null }; } catch (error) { return { data: null, error: { message: error.message } }; } },
-      createSignedUrl: async path => { try { const result = await request(`storage/link?bucket=${encodeURIComponent(bucket)}&path=${encodeURIComponent(path)}`); return { data: { signedUrl: result.url }, error: null }; } catch (error) { return { data: null, error: { message: error.message } }; } }
+      createSignedUrl: async path => { try { const result = await request(`storage/link?bucket=${encodeURIComponent(bucket)}&path=${encodeURIComponent(path)}`); return { data: { signedUrl: new URL(result.url, `${mysqlApiBaseUrl || window.location.origin}/`).href }, error: null }; } catch (error) { return { data: null, error: { message: error.message } }; } }
     })
   }
 };

@@ -5,11 +5,44 @@ declare(strict_types=1);
 // production backend when VITE_BACKEND is not set to "mysql".
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
+$requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
+$configuredOrigins = array_filter(array_map('trim', explode(',', getenv('SCHOLAR_CORS_ORIGINS') ?: '')));
+$localOrigins = strtolower((string)getenv('APP_ENV')) === 'production'
+    ? []
+    : ['http://localhost:8080', 'http://127.0.0.1:8080'];
+$allowedOrigins = array_values(array_unique(array_merge($localOrigins, $configuredOrigins)));
+if ($requestOrigin !== '') {
+    if (!in_array($requestOrigin, $allowedOrigins, true)) {
+        http_response_code(403);
+        echo json_encode(['error' => 'This website is not allowed to use the ScholarHub API.']);
+        exit;
+    }
+    header('Access-Control-Allow-Origin: '.$requestOrigin);
+    header('Access-Control-Allow-Credentials: true');
+    header('Vary: Origin');
+}
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+    if ($requestOrigin === '' || !in_array($requestOrigin, $allowedOrigins, true)) {
+        http_response_code(403);
+        exit;
+    }
+    header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type');
+    header('Access-Control-Max-Age: 600');
+    http_response_code(204);
+    exit;
+}
 if (session_status() !== PHP_SESSION_ACTIVE) {
-    $sessionDir = __DIR__ . '/private_sessions';
+    $sessionDir = getenv('SCHOLAR_SESSION_DIR') ?: (__DIR__ . '/private_sessions');
     if (!is_dir($sessionDir)) mkdir($sessionDir, 0700, true);
     session_save_path($sessionDir);
-    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => false, 'path' => '/']);
+    $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+        || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https'
+        || strtolower((string)getenv('SCHOLAR_COOKIE_SECURE')) === 'true';
+    $sameSite = getenv('SCHOLAR_COOKIE_SAMESITE') ?: 'Lax';
+    if (!in_array($sameSite, ['Lax', 'Strict', 'None'], true)) $sameSite = 'Lax';
+    if ($sameSite === 'None' && !$isHttps) $isHttps = true;
+    session_set_cookie_params(['httponly' => true, 'samesite' => $sameSite, 'secure' => $isHttps, 'path' => '/']);
     session_start();
 }
 
@@ -37,6 +70,13 @@ function db(): PDO {
         ]);
     }
     return $pdo;
+}
+function privateUploadRoot(): string {
+    $directory = rtrim(getenv('SCHOLAR_STORAGE_DIR') ?: (__DIR__ . '/private_uploads'), '/\\');
+    if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+        throw new RuntimeException('Private upload storage is unavailable.');
+    }
+    return $directory;
 }
 function now(): string { return date('Y-m-d H:i:s'); }
 function configuredAdminEmail(): string {
@@ -365,7 +405,7 @@ function rpcEndpoint(): never {
                     if(!preg_match('#^data:(application/pdf|image/(?:png|jpeg|webp));base64,#',$fileData,$m))throw new RuntimeException('Application attachments must be PDF, PNG, JPG, or WebP.');
                     $binary=base64_decode(substr($fileData,strlen($m[0])),true);if($binary===false||strlen($binary)>5*1024*1024)throw new RuntimeException('Could not read the application attachment.');$detected=(new finfo(FILEINFO_MIME_TYPE))->buffer($binary);$expected=['application/pdf'=>'application/pdf','image/png'=>'image/png','image/jpeg'=>'image/jpeg','image/webp'=>'image/webp'];if(($expected[$m[1]]??null)!==$detected)throw new RuntimeException('The attachment content does not match its file type.');
                     $ext=strtolower(pathinfo($fileName,PATHINFO_EXTENSION));if(!in_array($ext,['pdf','png','jpg','jpeg','webp'],true))$ext=$m[1]==='application/pdf'?'pdf':($m[1]==='image/png'?'png':($m[1]==='image/webp'?'webp':'jpg'));
-                    $relative=(int)$u['id'].'/'.bin2hex(random_bytes(16)).'.'.$ext;$dir=__DIR__.'/private_uploads/application-files/'.(int)$u['id'];if(!is_dir($dir))mkdir($dir,0700,true);if(file_put_contents($dir.'/'.basename($relative),$binary)===false)throw new RuntimeException('Could not store the application attachment.');$filePath=$relative;
+                    $relative=(int)$u['id'].'/'.bin2hex(random_bytes(16)).'.'.$ext;$dir=privateUploadRoot().'/application-files/'.(int)$u['id'];if(!is_dir($dir))mkdir($dir,0700,true);if(file_put_contents($dir.'/'.basename($relative),$binary)===false)throw new RuntimeException('Could not store the application attachment.');$filePath=$relative;
                 }
                 $q=$pdo->prepare("INSERT INTO applications (student_id,scholarship_id,status,submitted_at,gwa,household_income,statement,file_path,file_name,created_at,updated_at) VALUES (?,?,'Submitted',?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status='Submitted',submitted_at=VALUES(submitted_at),gwa=VALUES(gwa),household_income=VALUES(household_income),statement=VALUES(statement),file_path=COALESCE(VALUES(file_path),file_path),file_name=COALESCE(VALUES(file_name),file_name),updated_at=VALUES(updated_at)");$t=now();$q->execute([$u['id'],$sid,$t,$a['p_gwa']??null,$a['p_household_income']??null,$a['p_statement']??null,$filePath,$fileName?:null,$t,$t]);$data=['submitted'=>true];break;
             case 'rpc_review_application':
@@ -387,7 +427,7 @@ function rpcEndpoint(): never {
 }
 
 function storageEndpoint(string $action): never {
-    $u=requireUser();$base=__DIR__.'/private_uploads';if(!is_dir($base))mkdir($base,0700,true);
+    $u=requireUser();$base=privateUploadRoot();
     if($action==='upload'){
         if(empty($_FILES['file'])||$_FILES['file']['error']!==UPLOAD_ERR_OK)respond(['error'=>'Choose a supported file within the upload size limit.'],422);
         $file=$_FILES['file'];
@@ -405,7 +445,7 @@ function storageEndpoint(string $action): never {
 
 $path=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)?:'/';
 try {
-    if($path==='/api/health') { db()->query('SELECT 1'); respond(['ok'=>true,'database'=>'scholarship_hub']); }
+    if($path==='/api/health') { db()->query('SELECT 1'); respond(['ok'=>true,'database'=>'connected']); }
     if(str_starts_with($path,'/api/auth/')) authEndpoint(substr($path,10));
     if($path==='/api/query') queryEndpoint();
     if($path==='/api/rpc') rpcEndpoint();

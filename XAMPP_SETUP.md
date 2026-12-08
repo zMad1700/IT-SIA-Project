@@ -45,5 +45,7 @@ Existing users can sign in with the password they already set if the MySQL
 email; an administrator must reset a password through a trusted local process.
 Do not expose this development API to the public internet.
 
-With `VITE_BACKEND` unset, the app continues using Supabase, so the Vercel
-deployment remains on its current hosted backend.
+With `VITE_BACKEND` unset, the app continues using Supabase. To connect the
+deployed frontend to a hosted PHP/MySQL API, follow
+[MYSQL_ONLINE_DEPLOYMENT.md](MYSQL_ONLINE_DEPLOYMENT.md). Do not expose this
+local development API to the public internet.
