@@ -187,10 +187,10 @@ const callGemini = async (safeInput: string, history: Turn[], apiKey: string) =>
   let lastError = "The registration assistant is unavailable right now. Please try again.";
   for (const model of getGeminiModels()) {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: registrationInstructions }] },
           contents,

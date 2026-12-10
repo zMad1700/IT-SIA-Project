@@ -496,14 +496,14 @@ function aiEndpoint(string $name): never {
         $model=trim((string)getenv('GEMINI_MODEL'))?:'gemini-flash-lite-latest';$contents=[];
         foreach($history as $turn)$contents[]=['role'=>$turn['role']==='assistant'?'model':'user','parts'=>[['text'=>$turn['text']]]];
         $contents[]=['role'=>'user','parts'=>[['text'=>$safeInput]]];
-        $url='https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent?key='.rawurlencode($geminiKey);
+        $url='https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
         $payload=['systemInstruction'=>['parts'=>[['text'=>$instructions]]],'contents'=>$contents,'generationConfig'=>['maxOutputTokens'=>$studentAssistant?450:350,'temperature'=>0.3],'safetySettings'=>[
             ['category'=>'HARM_CATEGORY_HARASSMENT','threshold'=>'BLOCK_MEDIUM_AND_ABOVE'],
             ['category'=>'HARM_CATEGORY_HATE_SPEECH','threshold'=>'BLOCK_MEDIUM_AND_ABOVE'],
             ['category'=>'HARM_CATEGORY_SEXUALLY_EXPLICIT','threshold'=>'BLOCK_MEDIUM_AND_ABOVE'],
             ['category'=>'HARM_CATEGORY_DANGEROUS_CONTENT','threshold'=>'BLOCK_MEDIUM_AND_ABOVE']
         ]];
-        $result=aiHttpRequest($url,$payload,[]);$providerError=$result['error'];
+        $result=aiHttpRequest($url,$payload,['x-goog-api-key: '.$geminiKey]);$providerError=$result['error'];
         if($result['json']){$json=$result['json'];if(!empty($json['promptFeedback']['blockReason'])||($json['candidates'][0]['finishReason']??'')==='SAFETY')respond(['data'=>['answer'=>$refusal]]);$candidate=$json['candidates'][0]['content']['parts']??[];$answer=trim(implode("\n",array_map(fn($part)=>(string)($part['text']??''),$candidate)));if($answer!=='')respond(['data'=>['answer'=>aiOutputIsUnsafe($answer)?$refusal:$answer]]);}
     }else{
         $moderation=aiHttpRequest('https://api.openai.com/v1/moderations',['model'=>'omni-moderation-latest','input'=>$safeInput],['Authorization: Bearer '.$openAiKey]);
