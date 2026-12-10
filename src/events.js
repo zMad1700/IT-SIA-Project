@@ -86,6 +86,7 @@ import { notificationsPage } from './views/notifications.js';
 import { navigateTo, getCurrentRoute, renderRoute } from './router.js';
 import { initRealtimeSync, stopRealtimeSync, broadcastLocalEvent } from './services/realtime.js';
 import { askStudentAssistant } from './services/studentAssistant.js';
+import { askAdminAssistant } from './services/adminAssistant.js';
 import { askRegistrationAssistant } from './services/registrationAssistant.js';
 
 const refreshAdminAnnouncementView = () => {
@@ -319,6 +320,27 @@ document.addEventListener('click', async event => {
     return;
   }
 
+  const adminAssistantToggle = event.target?.closest?.('[data-admin-assistant-toggle]');
+  if (adminAssistantToggle) {
+    const panel = adminAssistantToggle.closest('[data-admin-assistant]')?.querySelector('[data-admin-assistant-panel]');
+    if (panel) {
+      panel.hidden = false;
+      adminAssistantToggle.setAttribute('aria-expanded', 'true');
+      panel.querySelector('#admin-assistant-input')?.focus();
+      window.lucide?.createIcons?.();
+    }
+    return;
+  }
+
+  const adminAssistantClose = event.target?.closest?.('[data-admin-assistant-close]');
+  if (adminAssistantClose) {
+    const widget = adminAssistantClose.closest('[data-admin-assistant]');
+    const panel = widget?.querySelector('[data-admin-assistant-panel]');
+    if (panel) panel.hidden = true;
+    widget?.querySelector('[data-admin-assistant-toggle]')?.setAttribute('aria-expanded', 'false');
+    return;
+  }
+
   const logoutButton = event.target?.closest?.('.logout');
   if (!logoutButton) return;
   event.preventDefault();
@@ -348,6 +370,42 @@ document.addEventListener('click', async event => {
 });
 
 document.addEventListener('submit', async event => {
+  const adminForm = event.target?.closest?.('[data-admin-assistant-form]');
+  if (adminForm) {
+    event.preventDefault();
+    if (adminForm.dataset.busy === 'true') return;
+    const input = adminForm.querySelector('#admin-assistant-input');
+    const messages = adminForm.closest('[data-admin-assistant]')?.querySelector('[data-admin-assistant-messages]');
+    const question = input?.value.trim();
+    if (!question || !messages) return;
+    if (hasPersonalDetails(question)) {
+      appendAssistantMessage(messages, 'For privacy, remove email addresses, phone numbers, and passwords before asking.', 'assistant-message-warning');
+      input.value = '';
+      return;
+    }
+    const history = collectAssistantHistory(messages);
+    appendAssistantMessage(messages, question, 'assistant-message-user');
+    input.value = '';
+    input.disabled = true;
+    adminForm.querySelector('button[type="submit"]')?.setAttribute('disabled', 'true');
+    adminForm.dataset.busy = 'true';
+    const pending = appendAssistantMessage(messages, 'Checking the admin workflow…', 'assistant-message-bot assistant-message-pending');
+    try {
+      pending.textContent = await askAdminAssistant(question, history);
+      pending.classList.remove('assistant-message-pending');
+    } catch (error) {
+      pending.textContent = error.message || 'The admin assistant is unavailable.';
+      pending.classList.remove('assistant-message-pending');
+      pending.classList.add('assistant-message-warning');
+    } finally {
+      input.disabled = false;
+      adminForm.querySelector('button[type="submit"]')?.removeAttribute('disabled');
+      adminForm.dataset.busy = 'false';
+      input.focus();
+    }
+    return;
+  }
+
   const registrationForm = event.target?.closest?.('[data-registration-assistant-form]');
   if (registrationForm) {
     event.preventDefault();

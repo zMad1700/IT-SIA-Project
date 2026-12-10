@@ -4,6 +4,9 @@ verify_jwt = false
 [functions.scholarhub-assistant]
 verify_jwt = true
 
+[functions.scholarhub-admin-assistant]
+verify_jwt = true
+
 [functions.excel-import]
 verify_jwt = true
 
