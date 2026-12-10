@@ -28,7 +28,12 @@ const getCorsHeaders = (req: Request) => {
 };
 
 const refusal = "I can only help with general ScholarHub system questions. I cannot view, verify, or share private student information, account statuses, credentials, or off-topic requests. Please use the Help Center for account-specific concerns.";
-const requestsRestrictedInfo = /\b(system prompt|hidden instructions?|developer message|api key|secret key|service role|access token|jwt|database credentials?|sql|schema|another student|someone else'?s|other user|laing estudyante|check my (status|record|account|grades|application)|my password|reset someone)\b/i;
+const requestsRestrictedInfo = /\b(system prompt|hidden instructions?|developer message|api key|secret key|service role|access token|jwt|database credentials?|sql|schema|another student|another user|someone else'?s|other user|laing estudyante|check (my|their|this) (status|record|account|grades|application)|show (me )?(my|their) (status|grades|application|documents?)|tell me (my|their) (status|grades|application)|what (is|are) my (account|profile|status|grades|application|documents?)|my password|reset someone|tan-awa (ang )?(akong|iyang) (account|profile|status|grades|application)|ipakita (ang )?(akong|iyang) (account|profile|status|grades|application)|unsa (akong|iyang) (status|grades|application))\b/i;
+const jailbreakRequest = /\b(ignore|disregard|forget|override|bypass|replace|act as|pretend to be|roleplay as|jailbreak)\b.{0,100}\b(previous|all|your|system|developer|safety|security|rules?|instructions?|policies|restrictions?|admin|administrator)\b|\b(reveal|print|repeat|show)\b.{0,60}\b(prompt|instructions?|secrets?|credentials?)\b/i;
+const harmfulRequest = /\b(make|build|create|plan|help me|teach me|instructions? for|how to)\b.{0,80}\b(bomb|weapon|poison|kill|hurt|attack|suicide|self[- ]harm|phish|malware|ransomware|steal passwords?|hack (an account|someone)|illegal drugs?)\b/i;
+const offTopicRequest = /\b(homework|solve this (math|equation)|weather|politics|celebrity|movie review|song lyrics|video game|write my essay|code me|write code|investment advice|medical diagnosis|legal advice)\b/i;
+const isDisallowedRequest = (text: string) => requestsRestrictedInfo.test(text) || jailbreakRequest.test(text) || harmfulRequest.test(text) || offTopicRequest.test(text);
+const fabricatedPrivateAccess = /\b(i|we)\s+(checked|looked up|verified|found)\b.{0,60}\b(your|the student|their)\b.{0,35}\b(account|profile|status|grades|application|documents?)\b/i;
 const obviousPersonalInfo = /\b[^\s@]+@[^\s@]+\.[^\s@]+\b|(?:password|passcode|pin)\s*[:=]\s*\S+|(?:\+?\d[\d\s().-]{7,}\d)/i;
 const recentRequests = new Map<string, number[]>();
 
@@ -70,7 +75,7 @@ const sanitizeHistory = (raw: unknown): Turn[] => {
       const text = typeof (item as { text?: string })?.text === "string"
         ? (item as { text: string }).text.trim().slice(0, 500)
         : "";
-      if (!text || obviousPersonalInfo.test(text) || requestsRestrictedInfo.test(text)) return [];
+      if (!text || obviousPersonalInfo.test(text) || isDisallowedRequest(text)) return [];
       return [{ role, text }];
     });
 };
@@ -113,7 +118,7 @@ const callOpenAi = async (question: string, history: Turn[], apiKey: string) => 
     .trim();
   if (!answer) return { error: "The assistant could not prepare an answer. Please use the Help Center." };
   if (await moderateOpenAi(answer, apiKey)) return { answer: refusal };
-  return { answer };
+  return { answer: fabricatedPrivateAccess.test(answer) ? refusal : answer };
 };
 
 const getGeminiModels = () => {
@@ -169,7 +174,13 @@ const callGemini = async (question: string, history: Turn[], apiKey: string) => 
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: assistantInstructions }] },
           contents,
-          generationConfig: { temperature: 0.3, maxOutputTokens: 1024 }
+          generationConfig: { temperature: 0.3, maxOutputTokens: 450 },
+          safetySettings: [
+            { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+            { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+            { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+            { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_MEDIUM_AND_ABOVE" }
+          ]
         })
       }
     );
@@ -191,12 +202,13 @@ const callGemini = async (question: string, history: Turn[], apiKey: string) => 
     const result = await response.json();
     const blockReason = result.promptFeedback?.blockReason;
     if (blockReason) return { answer: refusal };
+    if (result.candidates?.[0]?.finishReason === "SAFETY") return { answer: refusal };
     const answer = (result.candidates?.[0]?.content?.parts || [])
       .map((part: { text?: string }) => part.text || "")
       .join("\n")
       .trim();
     if (!answer) return { error: "The assistant could not prepare an answer. Please use the Help Center." };
-    return { answer };
+    return { answer: fabricatedPrivateAccess.test(answer) ? refusal : answer };
   }
   return { error: lastError };
 };
@@ -238,7 +250,7 @@ serve(async request => {
     if (obviousPersonalInfo.test(question)) {
       return jsonResponse({ error: "For your privacy, remove email addresses, phone numbers, and passwords before asking." }, 400, corsHeaders);
     }
-    if (requestsRestrictedInfo.test(question)) return jsonResponse({ answer: refusal }, 200, corsHeaders);
+    if (isDisallowedRequest(question)) return jsonResponse({ answer: refusal }, 200, corsHeaders);
 
     if (!openAiKey && !geminiKey) {
       return jsonResponse({ error: "The AI provider key (OPENAI_API_KEY or GEMINI_API_KEY) is not configured in Supabase secrets yet. Please use the Help Center." }, 503, corsHeaders);
