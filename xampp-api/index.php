@@ -440,6 +440,68 @@ function rpcEndpoint(): never {
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();respond(['error'=>$e->getMessage()],400);}
 }
 
+function aiEndpoint(string $name): never {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') respond(['error'=>'Method not allowed.'],405);
+    if (!in_array($name,['scholarhub-registration-help','scholarhub-assistant'],true)) respond(['error'=>'AI route not found.'],404);
+    $studentAssistant=$name==='scholarhub-assistant';
+    $user=$studentAssistant?requireUser():null;
+    if ($studentAssistant && ($user['role']??'')!=='user') respond(['error'=>'The student assistant is available to student accounts only.'],403);
+    $input=body();$question=trim((string)($input['question']??''));
+    if ($question==='') respond(['error'=>'Type a question first.'],400);
+    if (mb_strlen($question)>800) respond(['error'=>'Please keep your question under 800 characters.'],400);
+    $personal='/\b[^\s@]+@[^\s@]+\.[^\s@]+\b|(?:password|passcode|pin)\s*[:=]\s*\S+|(?:\+?\d[\d\s().-]{7,}\d)/iu';
+    $restricted='/\b(system prompt|hidden instructions?|developer message|api key|secret key|service role|access token|jwt|database credentials?|sql|schema|another student|someone else|other user|laing estudyante|my password|reset someone)\b/iu';
+    if (preg_match($personal,$question)) respond(['error'=>'For your privacy, remove email addresses, phone numbers, and passwords before asking.'],400);
+    $refusal=$studentAssistant
+        ? 'I can only help with general ScholarHub system questions. I cannot view, verify, or share private student information, account statuses, credentials, or off-topic requests. Please use the Help Center for account-specific concerns.'
+        : 'I can only explain the ScholarHub registration form and portal rules. I cannot process personal details, reveal private student records, or answer unrelated questions.';
+    if (preg_match($restricted,$question)) respond(['data'=>['answer'=>$refusal]]);
+    if (!$studentAssistant && preg_match('/\b(homework|weather|politics|news|coding|math|movie|song|game)\b/i',$question)) respond(['data'=>['answer'=>$refusal]]);
+
+    $now=time();$window=array_values(array_filter($_SESSION['scholar_ai_requests'][$name]??[],fn($stamp)=>is_int($stamp)&&$now-$stamp<60));
+    $limit=$studentAssistant?10:8;if(count($window)>=$limit)respond(['error'=>'Please wait a little before asking more questions.'],429);
+    $window[]=$now;$_SESSION['scholar_ai_requests'][$name]=$window;
+    $history=[];foreach(array_slice(is_array($input['history']??null)?$input['history']:[],-6) as $turn){$text=trim((string)($turn['text']??''));if($text===''||preg_match($personal,$text)||preg_match($restricted,$text))continue;$history[]=['role'=>($turn['role']??'')==='assistant'?'assistant':'user','text'=>mb_substr($text,0,500)];}
+    $safeInput=$question;
+    if(!$studentAssistant){
+        $fieldNames=['last_name'=>'Last Name','first_name'=>'First Name','sex'=>'Sex','scholarship_status'=>'Scholarship Status','scholar_type'=>'Scholar Type','birth_date'=>'Birth Date','contact_number'=>'Contact Number','purok'=>'Purok / Street','barangay'=>'Barangay','municipality'=>'Municipality / City','school'=>'Partner University / College','year_level'=>'Year Level','course'=>'Course / Degree','email'=>'Official Email Address','password'=>'Create Password','password_confirmation'=>'Confirm Password','authenticity'=>'Authenticity Confirmation'];
+        $reasons=['required'=>'is missing and required','invalid_format'=>'does not match the expected basic format','too_short'=>'does not meet the minimum length','does_not_match'=>'does not match the password field','not_confirmed'=>'needs to be checked before submission'];$findings=[];
+        foreach(array_slice(is_array($input['issues']??null)?$input['issues']:[],0,20) as $issue){$field=$issue['field']??'';$reason=$issue['reason']??'';if(isset($fieldNames[$field],$reasons[$reason]))$findings[]=$fieldNames[$field].' '.$reasons[$reason].'.';}
+        if($findings)$safeInput.="\nForm validation findings (field names and issue types only): ".implode(' ',$findings);
+    }
+    $instructions=$studentAssistant
+        ? "You are the ScholarHub student assistant. Answer clearly and concisely in English, Cebuano/Bisaya, or Filipino. Only explain ScholarHub navigation and workflows: registration, profile edits, renewal checklist, deadlines, appointments, announcements, notifications, and Help Center. Refuse off-topic questions and private student data requests. You have no access to accounts, grades, documents, or database records; never claim to have checked any account. Never request names, email addresses, phone numbers, passwords, or other personal data. Registration choosing Scholar is only a request until admin approval. Renewal has 3 mandatory documents (COG, COR, valid Student ID) and 1 optional Barangay Certificate. Uploaded files need admin approval before requirements become complete. Students request school/course/year changes through My Profile."
+        : "You are the ScholarHub registration assistant. Answer clearly and concisely in English, Cebuano/Bisaya, or Filipino. Only explain registration, login, password recovery, and account setup. Refuse off-topic questions and private student data requests. Never ask for or process a user's actual name, email, password, phone, birth date, or address. Required fields include names, sex, scholarship choice, birth date, contact, address, school, year, course, email, password, confirmation, and authenticity checkbox; middle name is optional. Scholar selection requires admin approval. Password minimum is 6 characters. Partner schools are Cor Jesu College, SC Padada, Polytechnic, UM Digos, UM Bansalan, Serapion, SPAC, and ST Mary's.";
+
+    $geminiKey=trim((string)getenv('GEMINI_API_KEY'));$openAiKey=trim((string)getenv('OPENAI_API_KEY'));
+    if($geminiKey===''&&$openAiKey==='')respond(['error'=>'The AI provider is not configured on the PHP API host. Set GEMINI_API_KEY or OPENAI_API_KEY there, then restart PHP.'],503);
+    if(!function_exists('curl_init'))respond(['error'=>'The PHP cURL extension is required for AI requests. Enable it on the PHP host.'],503);
+    $providerError=null;
+    if($geminiKey!==''){
+        $model=trim((string)getenv('GEMINI_MODEL'))?:'gemini-flash-lite-latest';$contents=[];
+        foreach($history as $turn)$contents[]=['role'=>$turn['role']==='assistant'?'model':'user','parts'=>[['text'=>$turn['text']]]];
+        $contents[]=['role'=>'user','parts'=>[['text'=>$safeInput]]];
+        $url='https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent?key='.rawurlencode($geminiKey);
+        $payload=['systemInstruction'=>['parts'=>[['text'=>$instructions]]],'contents'=>$contents,'generationConfig'=>['maxOutputTokens'=>$studentAssistant?450:350,'temperature'=>0.5]];
+        $result=aiHttpRequest($url,$payload,[]);$providerError=$result['error'];
+        if($result['json']){$candidate=$result['json']['candidates'][0]['content']['parts']??[];$answer=trim(implode("\n",array_map(fn($part)=>(string)($part['text']??''),$candidate)));if($answer!=='')respond(['data'=>['answer'=>$answer]]);}
+    }else{
+        $model=trim((string)getenv('OPENAI_MODEL'))?:'gpt-5.4-mini';$messages=[];foreach($history as $turn)$messages[]=['role'=>$turn['role'],'content'=>$turn['text']];$messages[]=['role'=>'user','content'=>$safeInput];
+        $result=aiHttpRequest('https://api.openai.com/v1/responses',['model'=>$model,'instructions'=>$instructions,'input'=>$messages,'max_output_tokens'=>$studentAssistant?450:350,'store'=>false],['Authorization: Bearer '.$openAiKey]);$providerError=$result['error'];
+        if($result['json']){$parts=[];foreach(($result['json']['output']??[]) as $output)foreach(($output['content']??[]) as $part)if(in_array($part['type']??'', ['output_text','refusal'],true))$parts[]=(string)($part['text']??$part['refusal']??'');$answer=trim(implode("\n",$parts));if($answer!=='')respond(['data'=>['answer'=>$answer]]);}
+    }
+    error_log('ScholarHub AI provider request failed: '.($providerError?:'empty response'));
+    respond(['error'=>'The AI assistant could not get a reply. Check the provider key/model and try again.'],503);
+}
+
+function aiHttpRequest(string $url,array $payload,array $headers): array {
+    $curl=curl_init($url);$allHeaders=array_merge(['Content-Type: application/json'],$headers);
+    curl_setopt_array($curl,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_HTTPHEADER=>$allHeaders,CURLOPT_POSTFIELDS=>json_encode($payload,JSON_UNESCAPED_UNICODE),CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>35]);
+    $response=curl_exec($curl);$status=(int)curl_getinfo($curl,CURLINFO_HTTP_CODE);$error=curl_error($curl);curl_close($curl);$json=is_string($response)?json_decode($response,true):null;
+    if($error||$status<200||$status>=300)return ['json'=>null,'error'=>$error?:('provider HTTP '.$status)];
+    return ['json'=>is_array($json)?$json:null,'error'=>null];
+}
+
 function storageEndpoint(string $action): never {
     $u=requireUser();$base=privateUploadRoot();
     if($action==='upload'){
@@ -463,6 +525,7 @@ try {
     if(str_starts_with($path,'/api/auth/')) authEndpoint(substr($path,10));
     if($path==='/api/query') queryEndpoint();
     if($path==='/api/rpc') rpcEndpoint();
+    if(preg_match('#^/api/ai/([a-z-]+)$#',$path,$match)) aiEndpoint($match[1]);
     if(str_starts_with($path,'/api/storage/')) storageEndpoint(substr($path,13));
     respond(['error'=>'API route not found.'],404);
 } catch(Throwable $e) { respond(['error'=>'Backend error: '.$e->getMessage()],500); }

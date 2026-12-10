@@ -17,7 +17,7 @@ export const askRegistrationAssistant = async ({ question, issues = [], history 
   });
   if (error) {
     const detail = await extractFunctionError(error);
-    throw new Error(detail || 'The registration assistant is unavailable right now. Please deploy the Supabase Edge Function or contact the Help Center.');
+    throw new Error(detail || error.message || 'The registration assistant is unavailable right now. Please contact the Help Center.');
   }
   if (data?.error) throw new Error(data.error);
   if (!data?.answer) throw new Error('The assistant could not prepare a reply. Please try again.');

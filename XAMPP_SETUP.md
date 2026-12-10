@@ -37,6 +37,11 @@ password, matching a standard XAMPP install. If yours differs, set the
 `SCHOLAR_DB_HOST`, `SCHOLAR_DB_PORT`, `SCHOLAR_DB_NAME`, `SCHOLAR_DB_USER`, and
 `SCHOLAR_DB_PASSWORD` variables in the environment used to launch PHP.
 
+For the AI assistants in MySQL mode, set `GEMINI_API_KEY` or `OPENAI_API_KEY`
+as a Windows environment variable, then restart the PHP API process. Keep this
+key out of `.env.local`, Vercel frontend variables, and GitHub. The AI buttons
+show a clear configuration error until a server-side provider key is available.
+
 ## Account notes
 
 Register the email set in `VITE_ADMIN_EMAIL` through the app to create your

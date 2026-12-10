@@ -6,7 +6,7 @@ database for public visitors while it is running only on a laptop.
 
 ## Requirements for the PHP/MySQL host
 
-- PHP 8.1 or newer, PDO MySQL, sessions, Apache URL rewriting, and HTTPS.
+- PHP 8.1 or newer, PDO MySQL, cURL, sessions, Apache URL rewriting, and HTTPS.
 - A MySQL/MariaDB database, phpMyAdmin, persistent private file storage, and
   support for 5 MB uploads.
 - The API web root should point to the `xampp-api` directory. The included
@@ -43,12 +43,16 @@ SCHOLAR_COOKIE_SECURE=true
 SCHOLAR_COOKIE_SAMESITE=Lax
 SCHOLAR_STORAGE_DIR=<private directory outside the public web root>
 SCHOLAR_SESSION_DIR=<private directory outside the public web root>
+GEMINI_API_KEY=<server-side AI provider key>
+# Optional: GEMINI_MODEL, OPENAI_API_KEY, OPENAI_MODEL
 ```
 
 Keep the database password only in the hosting control panel. Never put it in
 Vercel variables, frontend code, or GitHub. Keep uploaded student files and PHP
 sessions outside the public web root where the provider allows it. The included
 `.htaccess` is an additional block, not a replacement for private storage.
+Keep the AI provider key in the PHP host environment too; the local MySQL API
+uses it for both AI assistants and never sends it to the browser.
 
 ## Vercel settings
 

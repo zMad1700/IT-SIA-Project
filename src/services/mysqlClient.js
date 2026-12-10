@@ -42,6 +42,16 @@ class MysqlQuery {
 
 const mysqlClient = {
   from: table => new MysqlQuery(table),
+  functions: {
+    invoke: async (name, { body = {} } = {}) => {
+      try {
+        const result = await request(`ai/${encodeURIComponent(name)}`, { method: 'POST', body: JSON.stringify(body) });
+        return { data: result.data ?? null, error: null };
+      } catch (error) {
+        return { data: null, error: { message: error.message } };
+      }
+    }
+  },
   rpc: async (name, args = {}) => {
     try { const result = await request('rpc', { method: 'POST', body: JSON.stringify({ name, args }) }); return { data: result.data ?? null, error: null }; }
     catch (error) { return { data: null, error: { message: error.message } }; }

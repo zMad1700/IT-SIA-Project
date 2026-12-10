@@ -17,7 +17,7 @@ export const askStudentAssistant = async (question, history = []) => {
   });
   if (error) {
     const detail = await extractFunctionError(error);
-    throw new Error(detail || 'The assistant is unavailable right now. Please deploy the Supabase Edge Function or use the Help Center.');
+    throw new Error(detail || error.message || 'The assistant is unavailable right now. Please use the Help Center.');
   }
   if (data?.error) throw new Error(data.error);
   if (!data?.answer) throw new Error('The assistant did not return an answer. Please try again.');
