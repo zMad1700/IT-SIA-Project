@@ -1,8 +1,11 @@
 # Local XAMPP / MySQL mode
 
-ScholarHub uses Supabase on Vercel. Local development can instead use the
-included PHP API with XAMPP MySQL; uploaded renewal files stay private under
-`xampp-api/private_uploads/` and only their metadata/path is stored in MySQL.
+This setup runs ScholarHub against the XAMPP MySQL database through the
+included PHP API. Uploaded renewal files stay private under
+`xampp-api/private_uploads/`; MySQL stores their metadata and file path.
+XAMPP on your own computer is only reachable locally. An online Vercel build
+needs the PHP API and MySQL hosted at a public HTTPS address before it can use
+this same database mode.
 
 ## Start the local app
 
@@ -12,6 +15,10 @@ included PHP API with XAMPP MySQL; uploaded renewal files stay private under
    tables. The PHP API does not drop or recreate tables.
    If starting with a new empty database, import `xampp-api/mysql_schema.sql`
    first, then `xampp-api/seed_reference_data.sql` for the app's school list.
+   For an existing database, run the one-time SQL in
+   `xampp-api/migrations/20261210_add_excel_import_tracking.sql` using the
+   phpMyAdmin **SQL** tab. It adds import category and timestamp columns to
+   `users`; it does not erase records.
 3. In the project root, create or edit `.env.local` and add:
 
    ```dotenv
@@ -52,7 +59,6 @@ Existing users can sign in with the password they already set if the MySQL
 email; an administrator must reset a password through a trusted local process.
 Do not expose this development API to the public internet.
 
-With `VITE_BACKEND` unset, the app continues using Supabase. To connect the
-deployed frontend to a hosted PHP/MySQL API, follow
+To connect the deployed frontend to a hosted PHP/MySQL API, follow
 [MYSQL_ONLINE_DEPLOYMENT.md](MYSQL_ONLINE_DEPLOYMENT.md). Do not expose this
 local development API to the public internet.

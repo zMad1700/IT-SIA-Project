@@ -78,6 +78,8 @@ export const accountFromProfile = profile => ({
   bio: profile.bio,
   requirementsStatus: profile.requirements_status,
   scholarStatus: profile.scholar_status,
+  importCategory: profile.import_category || '',
+  importedAt: profile.imported_at || '',
   addedByAdmin: profile.added_by_admin,
   registeredAt: profile.created_at
 });

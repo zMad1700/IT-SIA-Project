@@ -9,6 +9,7 @@ import { getAcademicTerms, getTermRoster, getAllAcademicTermSnapshots, getSelect
 import { sidebar, topbar, stat } from '../../components/layout.js';
 import { refresh } from '../../events.js';
 import { buildDateBuckets } from '../../utils/analytics.js';
+import { isExcelImportVisibleInCategory } from '../../utils/excelImportStage.js';
 
 export const renewalDeadlineManager = () => {
   const schedules = getRenewalDeadlines();
@@ -203,10 +204,10 @@ export const adminDashboard = () => {
   const semesterRandomized = Boolean(selectedTerm?.records?.some(record => record.randomizedForDemo));
   const availableTerms = getAcademicTerms();
   const termRoster = getTermRoster(getAccounts());
-  const oldAccounts = termRoster.filter(account => account.scholarStatus === 'Old scholar');
-  const activeAccounts = termRoster.filter(account => account.scholarStatus === 'Active');
-  const inactiveAccounts = termRoster.filter(account => ['Non-active', 'Inactive'].includes(account.scholarStatus));
-  const newAccounts = termRoster.filter(account => account.isNewThisTerm && account.scholarStatus === 'Active');
+  const oldAccounts = termRoster.filter(account => isExcelImportVisibleInCategory(account, 'old') && account.scholarStatus === 'Old scholar');
+  const activeAccounts = termRoster.filter(account => isExcelImportVisibleInCategory(account, 'active') && account.scholarStatus === 'Active' && !account.isNewThisTerm);
+  const inactiveAccounts = termRoster.filter(account => isExcelImportVisibleInCategory(account, 'inactive') && ['Non-active', 'Inactive'].includes(account.scholarStatus));
+  const newAccounts = termRoster.filter(account => isExcelImportVisibleInCategory(account, 'new') && account.isNewThisTerm && account.scholarStatus === 'Active');
   const continuingActiveAccounts = activeAccounts.filter(account => !account.isNewThisTerm);
   const oldScholars = oldAccounts.length;
   const newScholars = newAccounts.length;

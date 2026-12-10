@@ -11169,3 +11169,26 @@ body.dark .application-workspace-panel .empty-state-desc {
     white-space: normal;
   }
 }
+.excel-import-category-label {
+  display: block;
+  margin: 0 0 0.45rem;
+  font-weight: 700;
+}
+
+#excel-import-category {
+  width: 100%;
+  min-height: 46px;
+  margin-bottom: 0.45rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border-color, #334155);
+  border-radius: 0.7rem;
+  background: var(--surface-2, #172338);
+  color: inherit;
+  font: inherit;
+}
+
+.excel-import-category-note {
+  margin: 0 0 1rem;
+  font-size: 0.88rem;
+  opacity: 0.78;
+}

@@ -4,6 +4,7 @@ import { scholarships } from '../config/constants.js';
 import { getAccounts } from '../services/storage.js';
 import { accountYearLevel } from '../services/auth.js';
 import { isScholarAccount } from './scholarship.js';
+import { isExcelImportVisibleInCategory } from './excelImportStage.js';
 
 export { accountYearLevel };
 
@@ -115,16 +116,17 @@ export const getAllScholars = () => getAccounts().filter(isRosterScholar);
 export const getActiveScholars = () =>
   getAccounts().filter(account =>
     isRosterScholar(account) &&
-    normalizedScholarStatus(account) === 'active' &&
-    !(account.importedFromExcel && account.approvalStatus === 'Approved')
+    isExcelImportVisibleInCategory(account, 'active') &&
+    normalizedScholarStatus(account) === 'active'
   );
 
 export const getOldScholars = () =>
-  getAccounts().filter(account => isRosterScholar(account) && isOldScholar(account));
+  getAccounts().filter(account => isRosterScholar(account) && isExcelImportVisibleInCategory(account, 'old') && isOldScholar(account));
 
 export const getInactiveScholars = () =>
   getAccounts().filter(account =>
     account.role === 'user' &&
+    isExcelImportVisibleInCategory(account, 'inactive') &&
     ['Old scholar', 'New scholar'].includes(account.scholarType) &&
     isInactiveScholar(account)
   );
@@ -138,6 +140,7 @@ export const getScholarsByType = type =>
         return accounts.filter(account =>
           account.role === 'user' &&
           account.scholarType === type &&
+          isExcelImportVisibleInCategory(account, type === 'New scholar' ? 'new' : 'active') &&
           normalizedScholarStatus(account) === 'active' &&
           !clearedIds.has(String(account.id || account.email || '').toLowerCase())
         );

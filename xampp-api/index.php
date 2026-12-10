@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-// Local-only PHP/PDO API for the XAMPP MySQL database. Supabase remains the
-// production backend when VITE_BACKEND is not set to "mysql".
+// PHP/PDO API for the XAMPP or hosted MySQL database. Use VITE_BACKEND=mysql
+// in the frontend build when MySQL is the selected system database.
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 $requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -424,6 +424,39 @@ function rpcEndpoint(): never {
                 if(!$admin)throw new RuntimeException('Administrator access is required.');$rows=$a['p_rows']??null;if(!is_array($rows)||!count($rows)||count($rows)>500)throw new RuntimeException('Import between 1 and 500 spreadsheet rows at a time.');$saved=[];$schoolLookup=$pdo->prepare('SELECT id FROM schools WHERE name=?');$userCheck=$pdo->prepare('SELECT id FROM users WHERE LOWER(email)=LOWER(?) LIMIT 1');$pendingCheck=$pdo->prepare("SELECT id FROM pending_scholar_imports WHERE LOWER(email)=LOWER(?) AND status='Pending' LIMIT 1");$insert=$pdo->prepare("INSERT INTO pending_scholar_imports (created_by,name,email,first_name,middle_name,last_name,phone,sex,purok,barangay,municipality,school_id,course,year_level,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'Pending',?,?)");
                 foreach($rows as $row){if(!is_array($row))throw new RuntimeException('An imported spreadsheet row is invalid.');$email=strtolower(trim((string)($row['email']??'')));$name=trim((string)($row['name']??''));if(!filter_var($email,FILTER_VALIDATE_EMAIL)||$name==='')throw new RuntimeException('Each imported row needs a valid email and name.');$userCheck->execute([$email]);$pendingCheck->execute([$email]);if($userCheck->fetchColumn()||$pendingCheck->fetchColumn())throw new RuntimeException('Email '.$email.' already exists in the account roster or pending queue.');$schoolName=trim((string)($row['school']??''));$schoolLookup->execute([$schoolName]);$schoolId=$schoolLookup->fetchColumn();if(!$schoolId)throw new RuntimeException('Unknown school "'.$schoolName.'". Import the reference school list or fix the spreadsheet.');$t=now();$insert->execute([$u['id'],$name,$email,$row['first_name']??null,$row['middle_name']??null,$row['last_name']??null,$row['phone']??null,$row['sex']??null,$row['purok']??null,$row['barangay']??null,$row['municipality']??null,$schoolId,$row['course']??null,$row['year_level']??null,$t,$t]);$id=(int)$pdo->lastInsertId();$q=$pdo->prepare('SELECT pending_scholar_imports.*,schools.name AS school FROM pending_scholar_imports LEFT JOIN schools ON schools.id=pending_scholar_imports.school_id WHERE pending_scholar_imports.id=?');$q->execute([$id]);$saved[]=normalizeRow('pending_scholar_imports',$q->fetch());}
                 $data=['imports'=>$saved];break;
+            case 'rpc_import_scholar_rows':
+                if(!$admin)throw new RuntimeException('Administrator access is required.');
+                $rows=$a['p_rows']??null;$category=(string)($a['p_import_category']??'');
+                if(!in_array($category,['new','active','inactive','old'],true))throw new RuntimeException('Choose a valid scholar category.');
+                if(!is_array($rows)||!count($rows)||count($rows)>500)throw new RuntimeException('Import between 1 and 500 spreadsheet rows at a time.');
+                $academicYear=trim((string)($a['p_academic_year']??''));$semester=trim((string)($a['p_semester']??''));
+                if(!preg_match('/^\d{4}-\d{4}$/',$academicYear)||!in_array($semester,['First Semester','Second Semester','Summer'],true))throw new RuntimeException('Select an academic term before importing.');
+                $type=$category==='old'?'Old scholar':'New scholar';
+                $status=$category==='inactive'?'Non-active':($category==='old'?'Old scholar':'Active');
+                $yearLevel=$category==='old'?'Graduated':null;
+                $importedAt=gmdate('Y-m-d H:i:s');$availableAt=gmdate('Y-m-d H:i:s',time()+7*24*60*60);$saved=[];
+                $schoolLookup=$pdo->prepare('SELECT id FROM schools WHERE name=?');
+                $userCheck=$pdo->prepare('SELECT id FROM users WHERE LOWER(email)=LOWER(?) LIMIT 1');
+                $insert=$pdo->prepare('INSERT INTO users (name,email,password,role,first_name,middle_name,last_name,phone,sex,purok,barangay,municipality,school_id,year_level,course,graduated_at,import_category,imported_at,scholar_type,requirements_status,scholar_status,added_by_admin,created_at,updated_at) VALUES (?,?,?,\'user\',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'Complete\',?,1,?,?)');
+                $termInsert=$pdo->prepare('INSERT INTO scholar_term_records (student_id,academic_year,semester,school_id,year_level,course,scholar_type,is_new_this_term,scholar_status,requirements_status,graduated_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                foreach($rows as $row){
+                    if(!is_array($row))throw new RuntimeException('An imported spreadsheet row is invalid.');
+                    $email=strtolower(trim((string)($row['email']??'')));$name=trim((string)($row['name']??''));
+                    if(!filter_var($email,FILTER_VALIDATE_EMAIL)||$name==='')throw new RuntimeException('Each imported row needs a valid email and name.');
+                    $userCheck->execute([$email]);if($userCheck->fetchColumn())throw new RuntimeException('Email '.$email.' already exists in the account roster.');
+                    $schoolName=trim((string)($row['school']??''));$schoolLookup->execute([$schoolName]);$schoolId=$schoolLookup->fetchColumn();
+                    if(!$schoolId)throw new RuntimeException('Unknown school "'.$schoolName.'". Import the reference school list or fix the spreadsheet.');
+                    $graduatedAt=trim((string)($row['graduated_at']??''));
+                    if($graduatedAt!==''&&!preg_match('/^\d{4}-\d{2}-\d{2}$/',$graduatedAt))throw new RuntimeException('Graduation dates must use YYYY-MM-DD format.');
+                    $studentYear=$category==='old'?'Graduated':trim((string)($row['year_level']??''));
+                    $t=now();
+                    $insert->execute([$name,$email,password_hash(bin2hex(random_bytes(32)),PASSWORD_DEFAULT),$row['first_name']??null,$row['middle_name']??null,$row['last_name']??null,$row['phone']??null,$row['sex']??null,$row['purok']??null,$row['barangay']??null,$row['municipality']??null,$schoolId,$studentYear?:$yearLevel,$row['course']??null,$graduatedAt?:null,$category,$importedAt,$type,$status,$t,$t]);
+                    $studentId=(int)$pdo->lastInsertId();
+                    $termInsert->execute([$studentId,$academicYear,$semester,$schoolId,$studentYear?:null,$row['course']??null,$type,(int)($category==='new'),$status,'Complete',$graduatedAt?:null,$t,$t]);
+                    $q=$pdo->prepare('SELECT users.*,schools.name AS school FROM users LEFT JOIN schools ON schools.id=users.school_id WHERE users.id=?');$q->execute([$studentId]);
+                    $saved[]=profile($q->fetch());
+                }
+                $data=['accounts'=>$saved,'available_at'=>$availableAt,'import_category'=>$category];break;
             case 'rpc_approve_pending_scholar_import':
                 if(!$admin)throw new RuntimeException('Administrator access is required.');$id=(int)($a['p_import_id']??0);$q=$pdo->prepare("SELECT * FROM pending_scholar_imports WHERE id=? AND status='Pending' FOR UPDATE");$q->execute([$id]);$pending=$q->fetch();if(!$pending)throw new RuntimeException('Pending Excel import not found. Refresh the page and try again.');
                 $duplicate=$pdo->prepare('SELECT id FROM users WHERE LOWER(email)=LOWER(?)');$duplicate->execute([$pending['email']]);if($duplicate->fetchColumn())throw new RuntimeException('A student with this email already exists in the roster.');

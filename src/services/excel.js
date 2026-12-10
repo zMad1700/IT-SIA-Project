@@ -2,6 +2,7 @@
 import * as XLSX from 'xlsx';
 import { getAccounts, getPendingExcelImports, savePendingExcelImports } from './storage.js';
 import { cloudReady, isMysqlBackend, supabase } from './supabase.js';
+import { excelImportDestinationLabel } from '../utils/excelImportStage.js';
 
 export const normalizeYearLevel = val => {
   if (!val) return '1st Year';
@@ -11,6 +12,17 @@ export const normalizeYearLevel = val => {
   if (str.startsWith('3') || str.includes('THIRD') || str.includes('3RD')) return '3rd Year';
   if (str.startsWith('4') || str.includes('FOURTH') || str.includes('4TH')) return '4th Year';
   return '1st Year';
+};
+
+const excelDate = value => {
+  if (!value) return '';
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+  if (typeof value === 'number') {
+    const parsed = XLSX.SSF.parse_date_code(value);
+    if (parsed) return `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
 };
 
 export const normalizeSchoolName = val => {
@@ -85,6 +97,7 @@ export const parseExcelFile = async fileInput => {
   const idxSchool = findCol(['school', 'college', 'university', 'eskwelahan']);
   const idxPhone = findCol(['cp no.', 'cp', 'contact', 'mobile', 'phone']);
   const idxEmail = findCol(['email', 'email address']);
+  const idxGraduationDate = findCol(['graduation date', 'graduated at', 'graduated on', 'date graduated']);
 
   const validRows = [];
   const invalidRows = [];
@@ -136,6 +149,7 @@ export const parseExcelFile = async fileInput => {
       course,
       yearLevel,
       year: yearLevel,
+      graduatedAt: excelDate(row[idxGraduationDate]),
       school,
       scholarType: 'New scholar',
       requirementsStatus: 'Complete',
@@ -167,10 +181,11 @@ export const parseExcelFile = async fileInput => {
  * @param {any[]} scholars
  * @returns {Promise<{ success: boolean, count: number }>}
  */
-export const importScholarsApi = async scholars => {
+export const importScholarsApi = async (scholars, category = 'new', term = {}) => {
   if (!scholars || !scholars.length) {
     throw new Error('No valid scholar records to import.');
   }
+  if (!['new', 'active', 'inactive', 'old'].includes(category)) throw new Error('Choose a valid scholar category.');
   const pending = getPendingExcelImports();
   const existingEmails = new Set([
     ...getAccounts().map(account => account.email?.toLowerCase()).filter(Boolean),
@@ -186,15 +201,18 @@ export const importScholarsApi = async scholars => {
       ...scholar,
       id: `pending-excel-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}`,
       email,
-      scholarType: 'New scholar',
-      scholarStatus: 'Non-active',
+      scholarType: category === 'old' ? 'Old scholar' : 'New scholar',
+      scholarStatus: category === 'inactive' ? 'Non-active' : category === 'old' ? 'Old scholar' : 'Active',
+      yearLevel: category === 'old' ? 'Graduated' : scholar.yearLevel,
+      year: category === 'old' ? 'Graduated' : scholar.year,
       approvalStatus: 'Pending'
     });
   });
 
   if (!newImports.length) throw new Error('No new students to import. Their emails may already exist in the roster or pending queue.');
-  if (cloudReady() && supabase) {
-    const rows = newImports.map(item => ({
+  if (!isMysqlBackend) throw new Error('Excel roster imports use XAMPP/MySQL. Start the PHP API and set VITE_BACKEND=mysql before importing.');
+  if (!cloudReady() || !supabase) throw new Error('Your MySQL session is not connected. Sign in again and check that the PHP API is running.');
+  const rows = newImports.map(item => ({
       name: item.name,
       email: item.email,
       first_name: item.firstName || null,
@@ -207,40 +225,20 @@ export const importScholarsApi = async scholars => {
       municipality: item.municipality || null,
       school: item.school || null,
       course: item.course || null,
-      year_level: item.yearLevel || item.year || null
-    }));
-    let data;
-    if (isMysqlBackend) {
-      const { data: result, error } = await supabase.rpc('rpc_import_pending_scholar_rows', { p_rows: rows });
-      if (error) throw new Error(`Could not save the Excel import queue: ${error.message}`);
-      data = result?.imports;
-    } else {
-      const { data: result, error } = await supabase.from('pending_scholar_imports').insert(rows).select('*');
-      if (error) throw new Error(`Could not save the Excel import queue: ${error.message}`);
-      data = result;
-    }
-    if (!Array.isArray(data) || data.length !== rows.length) {
-      throw new Error('The API did not confirm that every Excel row was saved. Refresh the queue before trying again.');
-    }
-    const originals = new Map(newImports.map(item => [item.email.toLowerCase(), item]));
-    const savedImports = data.map(row => {
-      const original = originals.get(String(row.email || '').toLowerCase()) || {};
-      return {
-        ...original,
-        ...row,
-        firstName: row.first_name || original.firstName || '',
-        middleName: row.middle_name || original.middleName || '',
-        lastName: row.last_name || original.lastName || '',
-        yearLevel: row.year_level || original.yearLevel || '',
-        id: row.id
-      };
-    });
-    savePendingExcelImports([...pending, ...savedImports]);
-    return { success: true, count: savedImports.length };
-  }
-
-  savePendingExcelImports([...pending, ...newImports]);
-  return { success: true, count: newImports.length };
+      year_level: item.yearLevel || item.year || null,
+      graduated_at: item.graduatedAt || null
+  }));
+  const { data: result, error } = await supabase.rpc('rpc_import_scholar_rows', {
+    p_rows: rows,
+    p_import_category: category,
+    p_academic_year: term.academicYear || '',
+    p_semester: term.semester || ''
+  });
+  if (error) throw new Error(`Could not save the Excel import to MySQL: ${error.message}`);
+  const accounts = (result?.accounts || []).map(toScholarAccount);
+  if (accounts.length !== rows.length) throw new Error('MySQL did not confirm every imported student row.');
+  const availableAt = result.available_at || '';
+  return { success: true, count: accounts.length, accounts, category, availableAt, destination: excelImportDestinationLabel(category) };
 };
 
 const toScholarAccount = row => ({
@@ -259,12 +257,15 @@ const toScholarAccount = row => ({
   course: row.course || '',
   yearLevel: row.year_level || row.yearLevel || '',
   year: row.year_level || row.yearLevel || '',
-  scholarType: 'New scholar',
+  scholarType: row.scholar_type || (row.import_category === 'old' ? 'Old scholar' : 'New scholar'),
   scholarshipStatus: 'Scholar',
-  scholarStatus: 'Active',
+  scholarStatus: row.scholar_status || 'Active',
   requirementsStatus: 'Complete',
   approvalStatus: 'Approved',
   importedFromExcel: true,
+  importCategory: row.import_category || '',
+  importedAt: row.imported_at || '',
+  graduatedAt: row.graduated_at || '',
   addedByAdmin: true,
   role: 'user',
   registeredAt: row.created_at || new Date().toISOString()

@@ -8,6 +8,7 @@ import { accountYearLevel } from '../../services/auth.js';
 import { sidebar, topbar } from '../../components/layout.js';
 import { adminHelpRequestsPage } from './helpRequests.js';
 import { refresh } from '../../events.js';
+import { isExcelImportVisibleInCategory } from '../../utils/excelImportStage.js';
 
 let adminDetailAccounts = [];
 
@@ -21,10 +22,10 @@ export const adminDetail = type => {
 
   const termRoster = getTermRoster();
   const selectedTerm = getSelectedAcademicTerm();
-  const oldScholars = termRoster.filter(account => account.scholarStatus === 'Old scholar');
-  const newScholars = termRoster.filter(account => account.isNewThisTerm && account.scholarStatus === 'Active');
-  const inactiveScholars = termRoster.filter(account => ['Non-active', 'Inactive'].includes(account.scholarStatus));
-  const activeScholars = termRoster.filter(account => account.scholarStatus === 'Active');
+  const oldScholars = termRoster.filter(account => isExcelImportVisibleInCategory(account, 'old') && account.scholarStatus === 'Old scholar');
+  const newScholars = termRoster.filter(account => isExcelImportVisibleInCategory(account, 'new') && account.isNewThisTerm && account.scholarStatus === 'Active');
+  const inactiveScholars = termRoster.filter(account => isExcelImportVisibleInCategory(account, 'inactive') && ['Non-active', 'Inactive'].includes(account.scholarStatus));
+  const activeScholars = termRoster.filter(account => isExcelImportVisibleInCategory(account, 'active') && account.scholarStatus === 'Active' && !account.isNewThisTerm);
   const pendingImports = type === 'scholars' && isLatestAcademicTerm() ? getPendingExcelImports() : [];
   const info = {
     applicants: ['Total Scholars', `${termRoster.length} verified student scholars`],

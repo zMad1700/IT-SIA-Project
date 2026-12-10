@@ -452,6 +452,8 @@ CREATE TABLE `users` (
   `year_level` varchar(255) DEFAULT NULL,
   `course` varchar(255) DEFAULT NULL,
   `graduated_at` date DEFAULT NULL,
+  `import_category` varchar(20) DEFAULT NULL,
+  `imported_at` datetime DEFAULT NULL,
   `scholar_type` varchar(255) DEFAULT NULL,
   `photo` varchar(255) DEFAULT NULL,
   `bio` text DEFAULT NULL,
@@ -463,6 +465,7 @@ CREATE TABLE `users` (
   KEY `users_school_id_foreign` (`school_id`),
   KEY `users_role_index` (`role`),
   KEY `users_scholar_status_index` (`scholar_status`),
+  KEY `users_import_category_imported_at_index` (`import_category`,`imported_at`),
   CONSTRAINT `users_school_id_foreign` FOREIGN KEY (`school_id`) REFERENCES `schools` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB AUTO_INCREMENT=25 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;

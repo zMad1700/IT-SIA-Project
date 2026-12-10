@@ -11,13 +11,21 @@ export const excelImportModalMarkup = () => `
         </div>
         <div>
           <h2 id="excel-modal-title" class="modal-title">Import Scholars Spreadsheet</h2>
-          <p class="modal-subtitle">Imported student records will wait for your approval in New Scholars.</p>
+          <p class="modal-subtitle">Choose a category, then import records to the MySQL scholar roster.</p>
         </div>
       </div>
       <button class="modal-close-pill" type="button" data-close-excel-modal aria-label="Close">${icon('x', 18)}</button>
     </div>
 
     <div class="excel-modal-body">
+      <label class="excel-import-category-label" for="excel-import-category">Import as</label>
+      <select id="excel-import-category" class="form-select">
+        <option value="new">New Scholar (moves to Active after 7 days)</option>
+        <option value="active">Active Scholar (appears after 7 days)</option>
+        <option value="inactive">Inactive Scholar (appears after 7 days)</option>
+        <option value="old">Old Scholar / Graduate (appears after 7 days)</option>
+      </select>
+      <p class="excel-import-category-note" id="excel-import-category-note">New scholars appear in New Scholars immediately, then move to Active Scholars after 7 days.</p>
       <!-- Drag & Drop Zone -->
       <div class="excel-dropzone" id="excel-dropzone" tabindex="0" role="button" aria-label="Upload Excel File">
         <input type="file" id="excel-file-input" accept=".xlsx, .xls, .csv" hidden>

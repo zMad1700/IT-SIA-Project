@@ -2,6 +2,7 @@ import { getAccounts, saveAccounts } from './storage.js';
 import { supabase, isMysqlBackend } from './supabase.js';
 import { schools } from '../config/constants.js';
 import { isScholarAccount } from '../utils/scholarship.js';
+import { shouldMarkExcelImportNewThisTerm } from '../utils/excelImportStage.js';
 
 const TERM_STORE_KEY = 'scholarHubAcademicTerms';
 const SELECTED_TERM_KEY = 'scholarHubSelectedAcademicTerm';
@@ -32,7 +33,9 @@ const snapshotOf = account => ({
   yearLevel: account.yearLevel || account.year || '',
   course: account.course || '',
   scholarType: account.scholarType || 'New scholar',
-  isNewThisTerm: account.scholarType === 'New scholar' && account.scholarStatus === 'Active',
+  isNewThisTerm: account.importCategory
+    ? shouldMarkExcelImportNewThisTerm(account)
+    : account.scholarType === 'New scholar' && account.scholarStatus === 'Active',
   scholarStatus: account.scholarStatus || 'Active',
   requirementsStatus: account.requirementsStatus || 'Complete',
   graduatedAt: account.graduatedAt || '',
@@ -124,7 +127,11 @@ export const getTermRoster = (accounts = getAccounts(), key = getSelectedAcademi
 
   return accounts
     .filter(account => roster.has(accountKey(account)))
-    .map(account => ({ ...account, ...roster.get(accountKey(account)), id: account.id }));
+    .map(account => {
+      const merged = { ...account, ...roster.get(accountKey(account)), id: account.id };
+      if (merged.importCategory === 'new') merged.isNewThisTerm = shouldMarkExcelImportNewThisTerm(merged);
+      return merged;
+    });
 };
 
 export const getAllAcademicTermSnapshots = (accounts = getAccounts()) => {

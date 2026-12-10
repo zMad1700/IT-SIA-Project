@@ -152,6 +152,7 @@ import {
   downloadExcelTemplate
 } from './services/excel.js';
 import { excelImportModalMarkup } from './components/excelModal.js';
+import { excelImportDestinationLabel } from './utils/excelImportStage.js';
 import {
   uploadRenewalDocument,
   validateRenewalDocumentFile,
@@ -808,8 +809,27 @@ export const bind = () => {
       const confirmBtn = modal.querySelector('#excel-confirm-btn');
       const confirmText = modal.querySelector('#excel-confirm-text');
       const downloadTemplateBtn = modal.querySelector('[data-download-template]');
+      const categorySelect = modal.querySelector('#excel-import-category');
+      const categoryNote = modal.querySelector('#excel-import-category-note');
 
       let parsedScholars = [];
+      const categoryDetails = {
+        new: { type: 'New scholar', status: 'New · Active' },
+        active: { type: 'Active scholar', status: 'Active after 7 days' },
+        inactive: { type: 'Inactive scholar', status: 'Inactive after 7 days' },
+        old: { type: 'Old scholar', status: 'Graduate after 7 days' }
+      };
+      const selectedCategory = () => categorySelect?.value || 'new';
+      const updateCategoryDescription = () => {
+        const category = selectedCategory();
+        if (categoryNote) categoryNote.textContent = category === 'new'
+          ? 'New scholars appear in New Scholars immediately, then move to Active Scholars after 7 days.'
+          : `Imported records are saved in MySQL now and appear under ${categoryDetails[category]?.type} after 7 days.`;
+        if (parsedScholars.length && confirmBtn) confirmText.textContent = `Import ${parsedScholars.length} as ${categoryDetails[category]?.type}`;
+        modal.querySelectorAll('.preview-type').forEach(node => { node.textContent = categoryDetails[category]?.type || ''; });
+        modal.querySelectorAll('.preview-status').forEach(node => { node.textContent = categoryDetails[category]?.status || ''; });
+      };
+      categorySelect?.addEventListener('change', updateCategoryDescription);
 
       const closeModal = () => modal?.remove();
       modal.querySelectorAll('[data-close-excel-modal]').forEach(closeBtn => {
@@ -876,8 +896,8 @@ export const bind = () => {
                   <span class="preview-name">${escapeHtml(s.lastName)}, ${escapeHtml(s.firstName)} ${s.middleName ? escapeHtml(s.middleName[0]) + '.' : ''}</span>
                   <span class="preview-school">${escapeHtml(s.school || '—')}</span>
                   <span class="preview-course">${escapeHtml(s.course || '—')}</span>
-                  <span class="preview-type">New scholar</span>
-                  <span class="preview-status">Pending approval</span>
+                  <span class="preview-type">${escapeHtml(categoryDetails[selectedCategory()]?.type || 'New scholar')}</span>
+                  <span class="preview-status">${escapeHtml(categoryDetails[selectedCategory()]?.status || '')}</span>
                 </div>
               `
               )
@@ -890,7 +910,8 @@ export const bind = () => {
           }
 
           confirmBtn.disabled = false;
-          confirmText.textContent = `Import ${result.validRows.length} for approval`;
+          updateCategoryDescription();
+          confirmText.textContent = `Import ${result.validRows.length} as ${categoryDetails[selectedCategory()]?.type || 'New scholar'}`;
         } catch (err) {
           console.error('File parsing error:', err);
           showToast('Failed to parse Excel file: ' + (err.message || 'Unknown format'), 'error');
@@ -905,10 +926,19 @@ export const bind = () => {
           let importResult;
           try {
             await withLoading(confirmBtn, async () => {
-              importResult = await importScholarsApi(parsedScholars);
+              const category = selectedCategory();
+              importResult = await importScholarsApi(parsedScholars, category, getSelectedAcademicTerm());
+              if (importResult.accounts?.length) saveAccounts([...getAccounts(), ...importResult.accounts]);
             }, 'Importing...');
             closeModal();
-            showToast(`Imported ${importResult.count} students to New Scholars for approval.`, 'success');
+            const dueDate = importResult.availableAt
+              ? new Date(`${String(importResult.availableAt).replace(' ', 'T')}Z`).toLocaleString()
+              : '';
+            showToast(`Imported ${importResult.count} records to MySQL. ${importResult.destination || excelImportDestinationLabel(importResult.category)}.${dueDate ? ` Scheduled category date: ${dueDate}.` : ''}`, 'success');
+            if (dueDate) {
+              const delay = Math.max(0, new Date(`${String(importResult.availableAt).replace(' ', 'T')}Z`).getTime() - Date.now() + 1000);
+              window.setTimeout(() => renderRoute(location.hash.slice(1) || getCurrentRoute()), Math.min(delay, 7 * 24 * 60 * 60 * 1000 + 2000));
+            }
             adminDetail('scholars');
             refresh();
           } catch (err) {

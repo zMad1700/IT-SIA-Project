@@ -1043,6 +1043,8 @@ export const loadCloudWorkspace = async account => {
           bio: p.bio,
           requirementsStatus: p.requirements_status,
           scholarStatus: p.scholar_status,
+          importCategory: p.import_category || '',
+          importedAt: p.imported_at || '',
           addedByAdmin: p.added_by_admin,
           registeredAt: p.created_at
         }));
