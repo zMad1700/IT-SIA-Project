@@ -3375,22 +3375,23 @@ export const bind = () => {
             addedByAdmin: false
           });
         }
-        if (data.session) {
-          const registeredAccount = await loadCloudSession(true);
-          if (registeredAccount) {
-            clearAuthMessage();
-            initializeUserRealtime(registeredAccount);
-            return navigateTo('overview', true);
+        if (data.session && !isMysqlBackend) {
+          const { error: signOutError } = await supabase.auth.signOut();
+          if (signOutError) {
+            return showRegistrationFeedback('Account created, but automatic sign-in could not be cleared. Please sign out before continuing.', 'warning');
           }
         }
         clearAuthMessage();
         showAuthMessage(
-          data.session
-            ? 'Account created successfully. You can now sign in.'
+          isMysqlBackend || data.session
+            ? 'Account created successfully. Please sign in to continue.'
             : 'Account created. Please check your email and confirm your account before signing in.',
           'success'
         );
-        return authView('login');
+        authView('login');
+        const loginEmailInput = document.querySelector('#login-email');
+        if (loginEmailInput) loginEmailInput.value = email;
+        return;
       } catch (err) {
         return showRegistrationFeedback(
           err.message === 'Failed to fetch'
@@ -3411,9 +3412,10 @@ export const bind = () => {
     saveAccounts(accounts);
     const { password: _pw, ...safeAccount } = account;
     broadcastLocalEvent('ACCOUNT_CREATED', { ...safeAccount, addedByAdmin: false });
-    localStorage.setItem('scholarHubCurrentUser', JSON.stringify(safeAccount));
-    initializeUserRealtime(safeAccount);
-    navigateTo('overview', true);
+    showAuthMessage('Account created successfully. Please sign in to continue.', 'success');
+    authView('login');
+    const loginEmailInput = document.querySelector('#login-email');
+    if (loginEmailInput) loginEmailInput.value = email;
   });
 
   document.querySelector('#forgot-form')?.addEventListener('submit', async event => {
