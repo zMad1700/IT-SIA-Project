@@ -999,7 +999,7 @@ export const bind = () => {
       cloudChanges.scholar_type = 'Old scholar';
     }
     if (cloudReady() && updateCurrentProfile) {
-      const results = await Promise.all(selectedAccounts.filter(account => account.id && !account.importedFromExcel).map(account =>
+      const results = await Promise.all(selectedAccounts.filter(account => account.id && !String(account.id).startsWith('demo-')).map(account =>
         supabase.from('profiles').update(cloudChanges).eq('id', account.id)
       ));
       const failed = results.find(result => result.error);
@@ -2890,7 +2890,7 @@ export const bind = () => {
   });
 
   document.querySelectorAll('.record-select').forEach(select => {
-    select.onchange = () => {
+    select.onchange = async () => {
       if (select.classList.contains('requirement-select')) {
         select.classList.toggle('complete', select.value === 'Complete');
         select.classList.toggle('lacking', select.value === 'Lacking');
@@ -2910,27 +2910,23 @@ export const bind = () => {
         scholarStatus: selectedStatus,
         ...(selectedStatus === 'Old scholar' ? { yearLevel: 'Graduated', year: 'Graduated', scholarType: 'Old scholar', isNewThisTerm: false, requirementsStatus: 'Complete' } : {})
       };
-      if (cloudReady() && updateCurrentProfile && account?.id && !account.importedFromExcel) {
-        supabase
-          .from('profiles')
-          .update({
+      if (cloudReady() && updateCurrentProfile && account?.id && !String(account.id).startsWith('demo-')) {
+        const { error } = await supabase.from('profiles').update({
             requirements_status: recordPatch.requirementsStatus,
             scholar_status: recordPatch.scholarStatus,
             ...(selectedStatus === 'Old scholar' ? { year_level: 'Graduated', scholar_type: 'Old scholar' } : {})
           })
-          .eq('id', account.id)
-          .then(({ error }) => {
-            if (error) showToast(`Could not update scholar record: ${error.message}`, 'error');
-            else showToast('Scholar compliance record updated.', 'success');
-          });
+          .eq('id', account.id);
+        if (error) {
+          select.value = select.classList.contains('requirement-select') ? account.requirementsStatus || 'Complete' : account.scholarStatus || 'Active';
+          return showToast(`Could not update scholar record: ${error.message}`, 'error');
+        }
       }
       if (account) saveTermAccount(account, recordPatch);
       if (updateCurrentProfile) {
         saveAccounts(getAccounts().map(item => item.email === email ? { ...item, ...recordPatch } : item));
       }
-      if (!cloudReady() || !updateCurrentProfile || account?.importedFromExcel) {
-        showToast('Scholar compliance record updated.', 'success');
-      }
+      showToast('Scholar compliance record updated.', 'success');
 
       if (select.classList.contains('requirement-select')) {
         const isLacking = select.value === 'Lacking';
@@ -2952,7 +2948,7 @@ export const bind = () => {
   });
 
   document.querySelectorAll('.academic-edit-field').forEach(field => {
-    field.addEventListener('change', () => {
+    field.addEventListener('change', async () => {
       const row = field.closest('.student-record-row');
       const email = row?.dataset.accountEmail;
       const fieldName = field.dataset.academicField;
@@ -2984,23 +2980,17 @@ export const bind = () => {
       const termPatch = fieldName === 'yearLevel'
         ? { yearLevel: value, year: value }
         : { [fieldName]: value };
-      saveTermAccount(account, termPatch);
       const updateCurrentProfile = isLatestAcademicTerm();
-      if (updateCurrentProfile) saveAccounts(getAccounts().map(item => item.email === email
-        ? {
-            ...item,
-            ...termPatch
-          }
-        : item));
-
-      if (cloudReady() && updateCurrentProfile && account.id && !account.importedFromExcel && !String(account.id).startsWith('demo-')) {
-        supabase.from('profiles').update(profileUpdate).eq('id', account.id).then(({ error }) => {
-          if (error) showToast(`Could not update academic record: ${error.message}`, 'error');
-          else showToast('Academic record updated successfully.', 'success');
-        });
-      } else {
-        showToast('Academic record updated successfully.', 'success');
+      if (cloudReady() && updateCurrentProfile && account.id && !String(account.id).startsWith('demo-')) {
+        const { error } = await supabase.from('profiles').update(profileUpdate).eq('id', account.id);
+        if (error) {
+          field.value = currentValue;
+          return showToast(`Could not update academic record: ${error.message}`, 'error');
+        }
       }
+      saveTermAccount(account, termPatch);
+      if (updateCurrentProfile) saveAccounts(getAccounts().map(item => item.email === email ? { ...item, ...termPatch } : item));
+      showToast('Academic record updated successfully.', 'success');
 
       const rosterType = document.querySelector('#roster-bulk-actions')?.dataset.rosterType;
       if (rosterType) adminDetail(rosterType);
@@ -3008,30 +2998,27 @@ export const bind = () => {
   });
 
   document.querySelectorAll('.help-status-select').forEach(select => {
-    select.onchange = () => {
+    select.onchange = async () => {
       const ticketId = select.dataset.ticketId || select.closest('.help-ticket-card')?.dataset.helpTicket;
       const requests = getHelpRequests();
       const request = requests.find(item => String(item.id) === String(ticketId));
       if (!request) return;
+      const previousStatus = request.status;
       if (cloudReady()) {
-        supabase
-          .from('help_requests')
-          .update({
+        const { error } = await supabase.from('help_requests').update({
             status: select.value,
             resolved_by: select.value === 'Resolved' ? getCurrentUser().id : null,
             resolved_at: select.value === 'Resolved' ? new Date().toISOString() : null
           })
-          .eq('id', Number(request.id))
-          .then(({ error }) => {
-            if (error) showToast(`Could not update help request: ${error.message}`, 'error');
-            else showToast(`Ticket marked as ${select.value}.`, 'info');
-          });
+          .eq('id', Number(request.id));
+        if (error) {
+          select.value = previousStatus;
+          return showToast(`Could not update help request: ${error.message}`, 'error');
+        }
       }
       request.status = select.value;
       saveHelpRequests(requests);
-      if (!cloudReady()) {
-        showToast(`Ticket marked as ${select.value}.`, 'info');
-      }
+      showToast(`Ticket marked as ${select.value}.`, 'info');
       select.classList.toggle('lacking', select.value === 'Pending');
       select.classList.toggle('complete', select.value === 'Resolved');
     };
@@ -3068,25 +3055,9 @@ export const bind = () => {
       const request = requests.find(item => String(item.id) === String(id));
       if (!request) return;
 
-      request.thread = Array.isArray(request.thread) && request.thread.length
-        ? request.thread
-        : [
-            ...(request.message ? [{ sender: 'student', senderName: request.userName || 'Student', text: request.message, createdAt: request.createdAt }] : []),
-            ...(request.adminReply ? [{ sender: 'admin', senderName: 'Administration', text: request.adminReply, createdAt: request.repliedAt || request.createdAt }] : [])
-          ];
-
-      request.thread.push({
-        sender: 'admin',
-        senderName: 'Scholarship Administration',
-        text: reply,
-        createdAt: now
-      });
-      request.adminReply = reply;
-      request.repliedAt = now;
-      request.status = 'Resolved';
-
       const btn = form.querySelector('button[type="submit"]');
       const isCloudTicket = cloudReady() && !Number.isNaN(Number(id));
+      let replyFailed = false;
       if (isCloudTicket) {
         await withLoading(btn, async () => {
           const { error } = await supabase.rpc('rpc_reply_help_ticket', {
@@ -3094,12 +3065,27 @@ export const bind = () => {
             p_reply: reply,
             p_status: 'Resolved'
           });
-          if (error) return showToast(`Could not send reply: ${error.message}`, 'error');
+          if (error) {
+            replyFailed = true;
+            showToast(`Could not send reply: ${error.message}`, 'error');
+            return;
+          }
           await loadCloudWorkspace(getCurrentUser());
         });
-      } else {
-        saveHelpRequests(requests);
       }
+      if (replyFailed) return;
+
+      request.thread = Array.isArray(request.thread) && request.thread.length
+        ? request.thread
+        : [
+            ...(request.message ? [{ sender: 'student', senderName: request.userName || 'Student', text: request.message, createdAt: request.createdAt }] : []),
+            ...(request.adminReply ? [{ sender: 'admin', senderName: 'Administration', text: request.adminReply, createdAt: request.repliedAt || request.createdAt }] : [])
+          ];
+      request.thread.push({ sender: 'admin', senderName: 'Scholarship Administration', text: reply, createdAt: now });
+      request.adminReply = reply;
+      request.repliedAt = now;
+      request.status = 'Resolved';
+      if (!isCloudTicket) saveHelpRequests(requests);
 
       // Dispatch local in-app notification cache (cloud notification inserted atomically by rpc_reply_help_ticket)
       addNotification({
@@ -3127,17 +3113,17 @@ export const bind = () => {
       const ticket = requests.find(r => String(r.id) === String(ticketId));
       if (!ticket) return showToast('Ticket record not found.', 'error');
 
-      ticket.internalNotes = notes;
-      saveHelpRequests(requests);
-
       if (cloudReady()) {
         try {
-          await supabase.from('help_requests').update({ internal_notes: notes }).eq('id', ticketId);
+          const { error } = await supabase.from('help_requests').update({ internal_notes: notes }).eq('id', Number(ticketId));
+          if (error) return showToast(`Could not save internal note: ${error.message}`, 'error');
         } catch (e) {
-          console.warn('Could not sync internal notes to Supabase:', e);
+          return showToast(`Could not save internal note: ${e.message || 'The API request failed.'}`, 'error');
         }
       }
 
+      ticket.internalNotes = notes;
+      saveHelpRequests(requests);
       showToast('Internal evaluation note saved.', 'success');
       adminHelpRequestsPage();
     };
@@ -3183,14 +3169,14 @@ export const bind = () => {
         onConfirm: async () => {
           const account = getTermRoster().find(item => item.email === email);
           if (!account) return showToast('Scholar record was not found in this semester.', 'error');
-          saveTermAccount(account, { scholarStatus: 'Non-active' });
           if (isLatestAcademicTerm()) {
-            saveAccounts(getAccounts().map(item => item.email === email ? { ...item, scholarStatus: 'Non-active' } : item));
-            if (cloudReady() && account.id && !account.importedFromExcel) {
+            if (cloudReady() && account.id && !String(account.id).startsWith('demo-')) {
               const { error } = await supabase.from('profiles').update({ scholar_status: 'Non-active' }).eq('id', account.id);
-              if (error) return showToast(`Semester roster saved, but profile update failed: ${error.message}`, 'error');
+              if (error) return showToast(`Could not deactivate scholar: ${error.message}`, 'error');
             }
+            saveAccounts(getAccounts().map(item => item.email === email ? { ...item, scholarStatus: 'Non-active' } : item));
           }
+          saveTermAccount(account, { scholarStatus: 'Non-active' });
           showToast(`${scholarName} marked inactive for this semester.`, 'success');
           const rosterType = document.querySelector('#roster-bulk-actions')?.dataset.rosterType || 'scholars';
           adminDetail(rosterType);
