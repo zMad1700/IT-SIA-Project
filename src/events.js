@@ -162,7 +162,6 @@ import {
 } from './services/documents.js';
 
 export const refresh = () => {
-  window.lucide?.createIcons?.();
   bind();
 };
 
@@ -537,18 +536,21 @@ export const bind = () => {
     document.querySelector('.notifs-count-pill')?.remove();
   });
 
-  document.addEventListener('click', event => {
-    const panel = document.querySelector('#notifications-panel');
-    if (panel?.classList.contains('open') && !event.target.closest('.notifications-trigger-wrap')) {
-      panel.classList.remove('open');
-    }
-  });
+  if (!window._notifPanelListenersBound) {
+    window._notifPanelListenersBound = true;
+    document.addEventListener('click', event => {
+      const panel = document.querySelector('#notifications-panel');
+      if (panel?.classList.contains('open') && !event.target.closest('.notifications-trigger-wrap')) {
+        panel.classList.remove('open');
+      }
+    });
 
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
-      document.querySelector('#notifications-panel')?.classList.remove('open');
-    }
-  });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        document.querySelector('#notifications-panel')?.classList.remove('open');
+      }
+    });
+  }
 
   document.querySelectorAll('[data-go-notifications]').forEach(btn => {
     btn.onclick = event => {
@@ -993,12 +995,15 @@ export const bind = () => {
   });
 
   // Escape key closes mobile sidebar drawer
-  window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && document.body.classList.contains('sidebar-open')) {
-      document.querySelector('.sidebar')?.classList.remove('open');
-      document.body.classList.remove('sidebar-open');
-    }
-  });
+  if (!window._sidebarEscapeBound) {
+    window._sidebarEscapeBound = true;
+    window.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && document.body.classList.contains('sidebar-open')) {
+        document.querySelector('.sidebar')?.classList.remove('open');
+        document.body.classList.remove('sidebar-open');
+      }
+    });
+  }
 
   const profileLoginLabel = document.querySelector('#profile-form input[disabled]')?.closest('label');
   if (profileLoginLabel?.firstChild) profileLoginLabel.firstChild.nodeValue = 'Current login ID';

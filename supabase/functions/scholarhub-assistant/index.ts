@@ -252,9 +252,30 @@ serve(async request => {
     }
     if (isDisallowedRequest(question)) return jsonResponse({ answer: refusal }, 200, corsHeaders);
 
-    if (!openAiKey && !geminiKey) {
-      return jsonResponse({ error: "The AI provider key (OPENAI_API_KEY or GEMINI_API_KEY) is not configured in Supabase secrets yet. Please use the Help Center." }, 503, corsHeaders);
-    }
+const isBisaya = (text: string) =>
+  /\b(unsa|unsaon|asa|ngano|kumusta|kamusta|tabang|palihug|pwede|ba|ko|nako|akoa|ikaw|ka|paano|ano|saan|bakit|hindi|oo|dili|wala|naa|kini|kana|kani|dinhi|didto|pila|kanus-a|kinsa|maayong|buntag|hapon|gabii)\b/i.test(text);
+
+const buildStudentFallback = (question: string) => {
+  const bisaya = isBisaya(question);
+  if (/^(hi+|hello+|hey+|yo+|good\s*(morning|afternoon|evening)|kumusta|kamusta|maayong\s*(buntag|hapon|gabii)|help|tabang)[!?. ]*$/i.test(question.trim())) {
+    return bisaya
+      ? "Kumusta! Andam ko motabang 24/7 sa ScholarHub Student Portal. Pangutana lang bahin sa renewal documents, deadlines, profile updates, o Help Center."
+      : "Hi! I am available 24/7 for ScholarHub Student Portal guidance. Ask about renewal documents, campus deadlines, profile updates, or Help Center tickets.";
+  }
+  if (/upload|document|renewal|cog|cor|id|residency|lacking|complete|verified|pending/i.test(question)) {
+    return bisaya
+      ? "Sa Overview page, i-upload ang 3 ka Mandatory (COG, COR, Valid Student ID) ug 1 ka Optional (Barangay Certificate of Residency) sa PDF o image format ubos sa 2 MB. Mahimong Complete / Verified ang status kung ma-approve na sa admin ang tanang 3 ka mandatory files."
+      : "On Overview, upload 3 Mandatory documents (COG, COR, Valid Student ID) and 1 Optional file (Barangay Certificate of Residency) as PDF or image under 2 MB. Your status updates from Lacking to Complete / Verified once an administrator approves all 3 mandatory items.";
+  }
+  if (/profile|course|year|school|update|advance|edit|photo/i.test(question)) {
+    return bisaya
+      ? "Sa My Profile, pwede ma-edit ang phone, address, bio, ug photo. Para sa School, Course, o Year Level, i-click ang \"Request Year Advancement / Program Update\" ug i-attach ang COR."
+      : "You can edit contact, address, bio, and photo in My Profile. For School, Course, or Year Level updates, click \"Request Year Advancement / Program Update\" and attach your COR for admin review.";
+  }
+  return bisaya
+    ? "Gamita ang sidebar para sa Overview (renewal checklist ug announcements), My Profile (personal details), Notifications, ug Help Center (support tickets). Pangutana lang kung unsay imong gikinahanglan!"
+    : "Use the sidebar to open Overview (renewal uploads, deadlines, announcements), My Profile, Notifications, and Help Center (support inquiries). Ask me about any of these workflows!";
+};
 
     const now = Date.now();
     const recent = (recentRequests.get(user.id) || []).filter(timestamp => now - timestamp < 60_000);
@@ -263,12 +284,16 @@ serve(async request => {
     recentRequests.set(user.id, recent);
 
     const history = sanitizeHistory(body?.history);
-    const outcome = openAiKey
-      ? await callOpenAi(question, history, openAiKey)
-      : await callGemini(question, history, geminiKey);
+    let outcome: { answer?: string; error?: string } = { error: "unavailable" };
+    try {
+      if (openAiKey) outcome = await callOpenAi(question, history, openAiKey);
+      else if (geminiKey) outcome = await callGemini(question, history, geminiKey);
+    } catch (providerErr) {
+      console.warn("Student assistant provider error:", providerErr);
+    }
 
-    if (outcome.error) return jsonResponse({ error: outcome.error }, 503, corsHeaders);
-    return jsonResponse({ answer: outcome.answer }, 200, corsHeaders);
+    if (outcome.answer) return jsonResponse({ answer: outcome.answer }, 200, corsHeaders);
+    return jsonResponse({ answer: buildStudentFallback(question), fallback: true }, 200, corsHeaders);
   } catch (err) {
     console.error("Student assistant runtime error:", err);
     return jsonResponse({ error: "The assistant is unavailable right now. Please try again or use the Help Center." }, 503, corsHeaders);

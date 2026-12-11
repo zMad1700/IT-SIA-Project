@@ -136,7 +136,7 @@ export const updateCurrentUser = changes => {
   return user;
 };
 
-export const loadCloudSession = async (remember = true) => {
+export const loadCloudSession = async (remember = true, { includeDirectory = true } = {}) => {
   if (!supabase) return getCurrentUser();
   try {
     const { data: { session } } = await supabase.auth.getSession();
@@ -151,11 +151,15 @@ export const loadCloudSession = async (remember = true) => {
       sessionStorage.setItem('scholarHubCurrentUser', JSON.stringify(account));
       localStorage.removeItem('scholarHubCurrentUser');
     }
-    if (account.role === 'admin') {
-      const { data: profiles } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
-      const accounts = (profiles || []).map(accountFromProfile);
-      saveAccounts(accounts);
-    } else {
+    if (includeDirectory) {
+      if (account.role === 'admin') {
+        const { data: profiles } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
+        const accounts = (profiles || []).map(accountFromProfile);
+        saveAccounts(accounts);
+      } else {
+        setAccountsCache([account]);
+      }
+    } else if (account.role !== 'admin') {
       setAccountsCache([account]);
     }
     return account;

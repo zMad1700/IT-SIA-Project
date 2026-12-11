@@ -251,9 +251,35 @@ serve(async request => {
     }
     if (isDisallowedRequest(question)) return jsonResponse({ answer: refusal }, 200, corsHeaders);
 
-    if (!openAiKey && !geminiKey) {
-      return jsonResponse({ error: "The AI provider key (OPENAI_API_KEY or GEMINI_API_KEY) is not configured in Supabase secrets yet. Please use the Help Center." }, 503, corsHeaders);
-    }
+const isBisaya = (text: string) =>
+  /\b(unsa|unsaon|asa|ngano|kumusta|kamusta|tabang|palihug|pwede|ba|ko|nako|akoa|ikaw|ka|paano|ano|saan|bakit|hindi|oo|dili|wala|naa|kini|kana|kani|dinhi|didto|pila|kanus-a|kinsa|maayong|buntag|hapon|gabii)\b/i.test(text);
+
+const buildAdminFallback = (question: string) => {
+  const bisaya = isBisaya(question);
+  if (/^(hi+|hello+|hey+|yo+|good\s*(morning|afternoon|evening)|kumusta|kamusta|maayong\s*(buntag|hapon|gabii)|help|tabang)[!?. ]*$/i.test(question.trim())) {
+    return bisaya
+      ? "Kumusta, Admin! Andam ko motabang 24/7 sa imong ScholarHub workflows. Pangutana lang bahin sa Excel import/export, Registered Accounts, Applications/Renewals, Announcements, Schedules, o Next Semester."
+      : "Hi, Admin! I am available 24/7 for ScholarHub workflow guidance. Ask about Registered Accounts, Renewal Documents, Excel import/export, announcements, renewal schedules, or Next Semester.";
+  }
+  if (/excel|import|export|template|spreadsheet|xlsx|csv/i.test(question)) {
+    return bisaya
+      ? "I-click ang \"Import Excel\", pilia ang \"Import as\" category (New, Active, Inactive, o Old Scholar), i-upload ang .xlsx/.xls/.csv file, ug susiha ang preview sa dili pa i-confirm. Gamita ang \"Export Excel\" para mo-download og roster."
+      : "Click \"Import Excel\", choose the \"Import as\" roster (New, Active, Inactive, or Old Scholar), upload your spreadsheet, and verify the preview before confirming. Use \"Export Excel\" to download reports.";
+  }
+  if (/register|account|approve|classify|role|non-scholar|scholar status/i.test(question)) {
+    return bisaya
+      ? "Adto sa \"Registered Accounts\" aron ma-review ug ma-classify ang mga bag-ong signup (Scholar vs Non-Scholar / Scholar Type) sa dili pa sila masulod sa official roster."
+      : "Open \"Registered Accounts\" in the sidebar to review newly registered accounts and update their scholar classification before adding them to the official roster.";
+  }
+  if (/application|renewal|document|review|cog|cor|approve|reject|pending/i.test(question)) {
+    return bisaya
+      ? "Adto sa \"Applications\" → \"Renewal Documents\" tab para ma-approve/reject ang COG, COR, ug ID uploads. Gamita ang \"Pending Review\" para sa help requests ug academic updates."
+      : "Go to \"Applications\" → \"Renewal Documents\" tab to approve or reject uploaded COG, COR, and ID files, and use \"Pending Review\" for help tickets and academic update requests.";
+  }
+  return bisaya
+    ? "Mga Admin Screens: Overview (analytics, Start Next Semester, Import/Export Excel, Add Scholar), Applications (ug Renewal Documents), Announcements, Registered Accounts, Pending Review, ug Notifications."
+    : "Admin screens: Overview (analytics, Start Next Semester, Import/Export Excel, Add Scholar), Applications (plus Renewal Documents), Announcements, Registered Accounts, Pending Review, and Notifications.";
+};
 
     const now = Date.now();
     const recent = (recentRequests.get(user.id) || []).filter(timestamp => now - timestamp < 60_000);
@@ -262,12 +288,16 @@ serve(async request => {
     recentRequests.set(user.id, recent);
 
     const history = sanitizeHistory(body?.history);
-    const outcome = openAiKey
-      ? await callOpenAi(question, history, openAiKey)
-      : await callGemini(question, history, geminiKey);
+    let outcome: { answer?: string; error?: string } = { error: "unavailable" };
+    try {
+      if (openAiKey) outcome = await callOpenAi(question, history, openAiKey);
+      else if (geminiKey) outcome = await callGemini(question, history, geminiKey);
+    } catch (providerErr) {
+      console.warn("Admin assistant provider error:", providerErr);
+    }
 
-    if (outcome.error) return jsonResponse({ error: outcome.error }, 503, corsHeaders);
-    return jsonResponse({ answer: outcome.answer }, 200, corsHeaders);
+    if (outcome.answer) return jsonResponse({ answer: outcome.answer }, 200, corsHeaders);
+    return jsonResponse({ answer: buildAdminFallback(question), fallback: true }, 200, corsHeaders);
   } catch (err) {
     console.error("Admin assistant runtime error:", err);
     return jsonResponse({ error: "The assistant is unavailable right now. Please try again or use the Help Center." }, 503, corsHeaders);

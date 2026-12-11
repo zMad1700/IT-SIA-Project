@@ -262,11 +262,38 @@ serve(async request => {
     recent.push(now);
     requestTimes.set(clientAddress, recent);
 
+const isBisaya = (text: string) =>
+  /\b(unsa|unsaon|asa|ngano|kumusta|kamusta|tabang|palihug|pwede|ba|ko|nako|akoa|ikaw|ka|paano|ano|saan|bakit|hindi|oo|dili|wala|naa|kini|kana|kani|dinhi|didto|pila|kanus-a|kinsa|maayong|buntag|hapon|gabii)\b/i.test(text);
+
+const buildRegistrationFallback = (question: string, issues: Array<{ field?: string; reason?: string }>) => {
+  const bisaya = isBisaya(question);
+  if (issues.length > 0) {
+    return issues
+      .map(i => `${fieldNames[i.field || ""] || i.field}: ${issueDescriptions[i.reason || ""] || i.reason}`)
+      .join(" ");
+  }
+  if (/^(hi+|hello+|hey+|yo+|good\s*(morning|afternoon|evening)|kumusta|kamusta|maayong\s*(buntag|hapon|gabii)|help|tabang)[!?. ]*$/i.test(question.trim())) {
+    return bisaya
+      ? "Kumusta! Andam ko motabang 24/7 sa imong ScholarHub registration. Pangutana lang bahin sa mga fields (sama sa Already scholar vs Not scholar, partner schools, password, o login)."
+      : "Hi! I am here 24/7 to help with your ScholarHub registration. Ask me about any field (Already scholar vs Not scholar, partner schools, password rules, or signing in).";
+  }
+  if (/scholar|status|type|already|not scholar|old|new/i.test(question)) {
+    return bisaya
+      ? "Sa Scholarship Status: pilia ang \"Already scholar\" kung official scholar na ka (Old o New scholar), o \"Not scholar\" kung mag-apply pa lang. Ang bag-ong account moagi pa sa approval sa Administrator sa Registered Accounts."
+      : "Under Scholarship Status, choose \"Already scholar\" if you are already a recipient (Old or New scholar), or \"Not scholar\" if you are applying. Newly created accounts stay Non-Scholar until approved by an Administrator.";
+  }
+  if (/password|confirm|forgot|reset|login|sign in|admin|lock/i.test(question)) {
+    return bisaya
+      ? "Ang password kinahanglan labing menos 6 ka characters ug pareho sa Confirm Password. Gamita ang \"Forgot password?\" kung nakalimot ka, ug i-click ang lock icon sa ubos-tuo para sa admin sign-in."
+      : "Passwords must be at least 6 characters and match Confirm Password. Use \"Forgot password?\" to recover access, or click the bottom-right lock icon for administrator sign-in.";
+  }
+  return bisaya
+    ? "Pun-a tanang required fields (Middle Name ra ang optional), gamit og valid phone format (09XX XXX XXXX), 6+ character password, ug i-check ang Authenticity Confirmation sa dili pa mo-submit."
+    : "Complete all required fields (Middle Name is optional), enter a 7–20 digit phone number (09XX XXX XXXX), set a 6+ character password, choose your Partner University/College, and check Authenticity Confirmation before submitting.";
+};
+
     const openAiKey = (Deno.env.get("OPENAI_API_KEY") ?? "").trim();
     const geminiKey = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
-    if (!openAiKey && !geminiKey) {
-      return jsonResponse({ error: "The AI provider key (OPENAI_API_KEY or GEMINI_API_KEY) is not configured in Supabase secrets yet." }, 503, corsHeaders);
-    }
 
     const safeInput = [
       question,
@@ -274,12 +301,17 @@ serve(async request => {
     ].filter(Boolean).join("\n");
 
     const history = sanitizeHistory(body?.history);
-    const outcome = openAiKey
-      ? await callOpenAi(safeInput, history, openAiKey)
-      : await callGemini(safeInput, history, geminiKey);
+    let outcome: { answer?: string; error?: string } = { error: "unavailable" };
+    try {
+      if (openAiKey) outcome = await callOpenAi(safeInput, history, openAiKey);
+      else if (geminiKey) outcome = await callGemini(safeInput, history, geminiKey);
+    } catch (providerErr) {
+      console.warn("Registration assistant provider error:", providerErr);
+    }
 
-    if (outcome.error) return jsonResponse({ error: outcome.error }, 503, corsHeaders);
-    return jsonResponse({ answer: outcome.answer }, 200, corsHeaders);
+    if (outcome.answer) return jsonResponse({ answer: outcome.answer }, 200, corsHeaders);
+    const rawIssues = Array.isArray(body?.issues) ? body.issues : [];
+    return jsonResponse({ answer: buildRegistrationFallback(question, rawIssues), fallback: true }, 200, corsHeaders);
   } catch (err) {
     console.error("Registration assistant runtime error:", err);
     return jsonResponse({ error: "The registration assistant is unavailable right now. Please try again." }, 503, corsHeaders);

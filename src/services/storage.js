@@ -879,146 +879,183 @@ export const saveRenewalDocs = docs => {
   localStorage.setItem('scholarHubRenewalDocs', JSON.stringify(docs));
 };
 
-export const loadCloudWorkspace = async account => {
+let inFlightWorkspaceLoad = null;
+let lastWorkspaceSyncAt = 0;
+
+export const hasHydratedCloudWorkspace = () => lastWorkspaceSyncAt > 0;
+
+export const shouldRefreshCloudWorkspace = (maxAgeMs = 15000) =>
+  !lastWorkspaceSyncAt || (Date.now() - lastWorkspaceSyncAt) >= maxAgeMs;
+
+export const getWorkspaceSnapshotFingerprint = () => [
+  localStorage.getItem('scholarHubAnnouncements') || '',
+  localStorage.getItem('scholarHubRenewalDocs') || '',
+  localStorage.getItem('scholarHubHelpRequests') || '',
+  localStorage.getItem('scholarHubNotifications') || '',
+  localStorage.getItem('scholarHubRenewalDeadlines') || '',
+  localStorage.getItem('scholarHubRenewalSchedules') || '',
+  localStorage.getItem('scholarHubPendingExcelImports') || '',
+  String(accountsCache.length),
+  String(applicationsCache.length),
+  String(scholarshipCatalog.length)
+].join('|');
+
+export const loadCloudWorkspace = async (account, { force = true } = {}) => {
   if (!supabase || !account) return;
-  const [announcementsResult, reactionsResult, schedulesResult, helpResult, scholarshipsResult, applicationsResult, notificationsResult] = await Promise.all([
-    supabase.from('announcements').select('*').order('created_at', { ascending: true }),
-    supabase.from('announcement_reactions').select('*'),
-    supabase.from('renewal_schedules').select('*'),
-    supabase.from('help_requests').select('*, profiles!help_requests_student_id_fkey(name,email)').order('created_at', { ascending: true }),
-    supabase.from('scholarships').select('*').order('deadline', { ascending: true }),
-    supabase.from('applications').select('*').order('created_at', { ascending: false }),
-    account.id
-      ? supabase.from('notifications').select('*').eq('recipient_id', account.id).order('created_at', { ascending: false })
-      : Promise.resolve({ data: null, error: null })
-  ]);
+  if (!force && !shouldRefreshCloudWorkspace()) return;
+  if (inFlightWorkspaceLoad) return inFlightWorkspaceLoad;
 
-  if (!announcementsResult.error && !reactionsResult.error) {
-    const posts = (announcementsResult.data || []).map(post => {
-      const reactions = (reactionsResult.data || []).filter(reaction => reaction.announcement_id === post.id);
-      return {
-        id: String(post.id),
-        message: post.message,
-        category: post.category || 'General Advisory',
-        targetSchool: post.target_school || null,
-        pinned: Boolean(post.pinned),
-        createdAt: post.created_at,
-        reactions: {
-          like: reactions.filter(item => item.reaction === 'like').map(item => item.user_id),
-          heart: reactions.filter(item => item.reaction === 'heart').map(item => item.user_id)
-        }
-      };
-    });
-    localStorage.setItem('scholarHubAnnouncements', JSON.stringify(posts));
-  }
-
-  if (!schedulesResult.error) {
-    const deadlines = {};
-    const schedules = {};
-    (schedulesResult.data || []).forEach(item => {
-      if (item.deadline_at) deadlines[item.school_name] = item.deadline_at;
-      if (item.schedule_at) schedules[item.school_name] = item.schedule_at;
-    });
-    saveRenewalDeadlines(deadlines);
-    saveRenewalSchedules(schedules);
-  }
-
-  if (!notificationsResult.error && notificationsResult.data) {
-    const cloudNotifications = notificationsResult.data.map(item => mapCloudNotification(item, account));
-    const localOnlyNotifications = getNotifications().filter(item =>
-      !item.cloudBacked && !['deadline', 'schedule', 'announcement'].includes(item.type)
-    );
-    saveNotifications([...cloudNotifications, ...localOnlyNotifications]);
-  }
-
-  if (!helpResult.error) {
-    const requests = (helpResult.data || []).map(item => {
-      let thread = [];
-      try {
-        thread = Array.isArray(item.thread) ? item.thread : (item.thread ? JSON.parse(item.thread) : []);
-      } catch {
-        thread = [];
-      }
-      if (!thread.length) {
-        if (item.message) {
-          thread.push({
-            sender: 'student',
-            senderName: item.profiles?.name || item.profiles?.email || 'Student',
-            text: item.message,
-            createdAt: item.created_at
-          });
-        }
-        if (item.admin_reply) {
-          thread.push({
-            sender: 'admin',
-            senderName: 'Scholarship Office',
-            text: item.admin_reply,
-            createdAt: item.replied_at || item.created_at
-          });
-        }
-      }
-      return {
-        id: String(item.id),
-        userEmail: item.profiles?.email || '',
-        userName: item.profiles?.name || item.profiles?.email || 'Student',
-        category: item.category || 'General Concern',
-        subject: item.subject,
-        message: item.message,
-        source: getHelpRequestSource(item),
-        status: item.status,
-        createdAt: item.created_at,
-        adminReply: item.admin_reply,
-        repliedAt: item.replied_at,
-        archivedAt: item.archived_at,
-        thread
-      };
-    });
-    saveHelpRequests(requests);
-  }
-
-  if (!scholarshipsResult.error && scholarshipsResult.data) {
-    setScholarshipCatalog(scholarshipsResult.data);
-  }
-  if (!applicationsResult.error && applicationsResult.data) {
-    setApplicationsCache(applicationsResult.data);
-  }
-
-  try {
+  inFlightWorkspaceLoad = (async () => {
     const docsQuery = account.role === 'admin'
       ? supabase.from('renewal_documents').select('*, profiles!renewal_documents_student_id_fkey(name,email,school,course,year_level)').order('submitted_at', { ascending: false })
       : account.id
         ? supabase.from('renewal_documents').select('*').eq('student_id', account.id).order('submitted_at', { ascending: false })
-        : null;
-    if (docsQuery) {
-      const { data: docsData, error: docsError } = await docsQuery;
-      if (!docsError && docsData) {
-        saveRenewalDocs(docsData);
+        : Promise.resolve({ data: null, error: null });
+
+    const adminQueries = account.role === 'admin'
+      ? [
+          supabase.from('pending_scholar_imports').select('*').eq('status', 'Pending').order('created_at', { ascending: false }),
+          supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+          supabase.from('scholar_term_records').select('*, profiles(email,name)')
+        ]
+      : [
+          Promise.resolve({ data: null, error: null }),
+          Promise.resolve({ data: null, error: null }),
+          Promise.resolve({ data: null, error: null })
+        ];
+
+    const [
+      announcementsResult,
+      reactionsResult,
+      schedulesResult,
+      helpResult,
+      scholarshipsResult,
+      applicationsResult,
+      notificationsResult,
+      docsResult,
+      pendingImportsResult,
+      profilesResult,
+      termResult
+    ] = await Promise.all([
+      supabase.from('announcements').select('*').order('created_at', { ascending: true }),
+      supabase.from('announcement_reactions').select('*'),
+      supabase.from('renewal_schedules').select('*'),
+      supabase.from('help_requests').select('*, profiles!help_requests_student_id_fkey(name,email)').order('created_at', { ascending: true }),
+      supabase.from('scholarships').select('*').order('deadline', { ascending: true }),
+      supabase.from('applications').select('*').order('created_at', { ascending: false }),
+      account.id
+        ? supabase.from('notifications').select('*').eq('recipient_id', account.id).order('created_at', { ascending: false })
+        : Promise.resolve({ data: null, error: null }),
+      docsQuery,
+      ...adminQueries
+    ]);
+
+    if (!announcementsResult.error && !reactionsResult.error) {
+      const posts = (announcementsResult.data || []).map(post => {
+        const reactions = (reactionsResult.data || []).filter(reaction => reaction.announcement_id === post.id);
+        return {
+          id: String(post.id),
+          message: post.message,
+          category: post.category || 'General Advisory',
+          targetSchool: post.target_school || null,
+          pinned: Boolean(post.pinned),
+          createdAt: post.created_at,
+          reactions: {
+            like: reactions.filter(item => item.reaction === 'like').map(item => item.user_id),
+            heart: reactions.filter(item => item.reaction === 'heart').map(item => item.user_id)
+          }
+        };
+      });
+      localStorage.setItem('scholarHubAnnouncements', JSON.stringify(posts));
+    }
+
+    if (!schedulesResult.error) {
+      const deadlines = {};
+      const schedules = {};
+      (schedulesResult.data || []).forEach(item => {
+        if (item.deadline_at) deadlines[item.school_name] = item.deadline_at;
+        if (item.schedule_at) schedules[item.school_name] = item.schedule_at;
+      });
+      saveRenewalDeadlines(deadlines);
+      saveRenewalSchedules(schedules);
+    }
+
+    if (!notificationsResult.error && notificationsResult.data) {
+      const cloudNotifications = notificationsResult.data.map(item => mapCloudNotification(item, account));
+      const localOnlyNotifications = getNotifications().filter(item =>
+        !item.cloudBacked && !['deadline', 'schedule', 'announcement'].includes(item.type)
+      );
+      saveNotifications([...cloudNotifications, ...localOnlyNotifications]);
+    }
+
+    if (!helpResult.error) {
+      const requests = (helpResult.data || []).map(item => {
+        let thread = [];
+        try {
+          thread = Array.isArray(item.thread) ? item.thread : (item.thread ? JSON.parse(item.thread) : []);
+        } catch {
+          thread = [];
+        }
+        if (!thread.length) {
+          if (item.message) {
+            thread.push({
+              sender: 'student',
+              senderName: item.profiles?.name || item.profiles?.email || 'Student',
+              text: item.message,
+              createdAt: item.created_at
+            });
+          }
+          if (item.admin_reply) {
+            thread.push({
+              sender: 'admin',
+              senderName: 'Scholarship Office',
+              text: item.admin_reply,
+              createdAt: item.replied_at || item.created_at
+            });
+          }
+        }
+        return {
+          id: String(item.id),
+          userEmail: item.profiles?.email || '',
+          userName: item.profiles?.name || item.profiles?.email || 'Student',
+          category: item.category || 'General Concern',
+          subject: item.subject,
+          message: item.message,
+          source: getHelpRequestSource(item),
+          status: item.status,
+          createdAt: item.created_at,
+          adminReply: item.admin_reply,
+          repliedAt: item.replied_at,
+          archivedAt: item.archived_at,
+          thread
+        };
+      });
+      saveHelpRequests(requests);
+    }
+
+    if (!scholarshipsResult.error && scholarshipsResult.data) {
+      setScholarshipCatalog(scholarshipsResult.data);
+    }
+    if (!applicationsResult.error && applicationsResult.data) {
+      setApplicationsCache(applicationsResult.data);
+    }
+    if (!docsResult?.error && docsResult?.data) {
+      saveRenewalDocs(docsResult.data);
+    }
+
+    if (account.role === 'admin') {
+      if (!pendingImportsResult.error && pendingImportsResult.data) {
+        savePendingExcelImports(pendingImportsResult.data.map(item => ({
+          ...item,
+          firstName: item.first_name,
+          middleName: item.middle_name,
+          lastName: item.last_name,
+          yearLevel: item.year_level
+        })));
       }
-    }
-  } catch (err) {
-    console.warn('Could not load cloud renewal documents:', err);
-  }
 
-  if (account.role === 'admin') {
-    const { data: pendingImports, error: pendingImportsError } = await supabase
-      .from('pending_scholar_imports').select('*').eq('status', 'Pending').order('created_at', { ascending: false });
-    if (!pendingImportsError && pendingImports) {
-      savePendingExcelImports(pendingImports.map(item => ({
-        ...item,
-        firstName: item.first_name,
-        middleName: item.middle_name,
-        lastName: item.last_name,
-        yearLevel: item.year_level
-      })));
-    }
-
-    try {
-      const { data: profiles, error: profilesError } = await supabase
-        .from('profiles')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (!profilesError && profiles && profiles.length) {
-        const cloudAccounts = profiles.map(p => ({
+      if (!profilesResult.error && profilesResult.data && profilesResult.data.length) {
+        const cloudAccounts = profilesResult.data.map(p => ({
           id: p.id,
           email: p.email,
           name: p.name,
@@ -1051,23 +1088,24 @@ export const loadCloudWorkspace = async account => {
         setAccountsCache(cloudAccounts);
         saveAccounts(getAccounts());
       }
-    } catch (err) {
-      console.warn('Could not load cloud profiles:', err);
+
+      if (!termResult.error && termResult.data) {
+        try {
+          const { mergeCloudAcademicTermRecords, syncAcademicTermsToCloud } = await import('./academicTerms.js');
+          mergeCloudAcademicTermRecords(termResult.data);
+          syncAcademicTermsToCloud();
+        } catch (err) {
+          console.warn('Could not merge semester roster history:', err);
+        }
+      } else if (termResult.error) {
+        console.warn('Could not load semester roster history. Apply the academic term migration in Supabase.', termResult.error.message);
+      }
     }
 
-    try {
-      const { data: termRows, error: termError } = await supabase
-        .from('scholar_term_records')
-        .select('*, profiles(email,name)');
-      if (!termError && termRows) {
-        const { mergeCloudAcademicTermRecords, syncAcademicTermsToCloud } = await import('./academicTerms.js');
-        mergeCloudAcademicTermRecords(termRows);
-        syncAcademicTermsToCloud();
-      } else if (termError) {
-        console.warn('Could not load semester roster history. Apply the academic term migration in Supabase.', termError.message);
-      }
-    } catch (err) {
-      console.warn('Could not load semester roster history. Apply the academic term migration in Supabase.', err);
-    }
-  }
+    lastWorkspaceSyncAt = Date.now();
+  })().finally(() => {
+    inFlightWorkspaceLoad = null;
+  });
+
+  return inFlightWorkspaceLoad;
 };
