@@ -34,6 +34,7 @@ alter table public.profiles add column if not exists graduated_at date;
 alter table public.profiles add column if not exists scholarship_status text;
 alter table public.profiles add column if not exists requested_scholarship_status text;
 alter table public.profiles add column if not exists requested_scholar_type text;
+drop trigger if exists profiles_guard_student_fields on public.profiles;
 update public.profiles set requested_scholarship_status = scholarship_status where requested_scholarship_status is null;
 update public.profiles set requested_scholar_type = scholar_type where requested_scholar_type is null and scholar_type is not null;
 alter table public.profiles drop constraint if exists profiles_requested_scholarship_status_check;
