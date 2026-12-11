@@ -72,6 +72,7 @@ serve(async (req: any) => {
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
     const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     const authorization = req.headers.get("authorization");
     if (!authorization?.startsWith("Bearer ") || !supabaseUrl || !supabaseAnonKey) {
       return new Response(JSON.stringify({ error: "Administrator sign-in is required" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -83,6 +84,141 @@ serve(async (req: any) => {
     if (profile?.role !== "admin") return new Response(JSON.stringify({ error: "Administrator access is required" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
     const contentType = req.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      if (!serviceRoleKey) {
+        return new Response(JSON.stringify({ error: "Service role configuration is missing on this Edge Function." }), {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+      const body = await req.json();
+      if (body?.action !== "import") {
+        return new Response(JSON.stringify({ error: "Unsupported Excel import action." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+      const rows = Array.isArray(body?.rows) ? body.rows : [];
+      const category = String(body?.category || "");
+      const academicYear = String(body?.academicYear || "").trim();
+      const semester = String(body?.semester || "").trim();
+      if (!["new", "active", "inactive", "old"].includes(category)) {
+        return new Response(JSON.stringify({ error: "Choose a valid scholar category." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+      if (!rows.length || rows.length > 500) {
+        return new Response(JSON.stringify({ error: "Import between 1 and 500 spreadsheet rows at a time." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+      if (!/^\d{4}-\d{4}$/.test(academicYear) || !["First Semester", "Second Semester", "Summer"].includes(semester)) {
+        return new Response(JSON.stringify({ error: "Select a valid academic term before importing." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+
+      const adminClient = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+      const { data: schoolRows, error: schoolError } = await adminClient.from("schools").select("name");
+      if (schoolError) throw schoolError;
+      const validSchools = new Set((schoolRows || []).map((item: { name: string }) => item.name));
+
+      const scholarType = category === "old" ? "Old scholar" : "New scholar";
+      const scholarStatus = category === "inactive" ? "Non-active" : category === "old" ? "Old scholar" : "Active";
+      const importedAt = new Date().toISOString();
+      const savedAccounts: any[] = [];
+
+      for (const row of rows) {
+        const email = String(row?.email || "").trim().toLowerCase();
+        const name = String(row?.name || "").trim();
+        const school = String(row?.school || "").trim();
+        const graduatedAt = String(row?.graduated_at || "").trim();
+        if (!email || !email.includes("@") || !name) {
+          return new Response(JSON.stringify({ error: "Each imported row needs a valid email and name." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        if (!validSchools.has(school)) {
+          return new Response(JSON.stringify({ error: `Unknown school "${school}". Check the spreadsheet school names.` }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        if (graduatedAt && !/^\d{4}-\d{2}-\d{2}$/.test(graduatedAt)) {
+          return new Response(JSON.stringify({ error: "Graduation dates must use YYYY-MM-DD format." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        const { data: existingProfile } = await adminClient.from("profiles").select("id").eq("email", email).maybeSingle();
+        if (existingProfile?.id) {
+          return new Response(JSON.stringify({ error: `Email ${email} already exists in the account roster.` }), { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+
+        const yearLevel = category === "old" ? "Graduated" : String(row?.year_level || "").trim() || "1st Year";
+        const randomPassword = `${crypto.randomUUID()}${crypto.randomUUID()}`;
+        const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+          email,
+          password: randomPassword,
+          email_confirm: true,
+          user_metadata: {
+            name,
+            first_name: row?.first_name || null,
+            middle_name: row?.middle_name || null,
+            last_name: row?.last_name || null,
+            phone: row?.phone || null,
+            sex: row?.sex || null,
+            purok: row?.purok || null,
+            barangay: row?.barangay || null,
+            municipality: row?.municipality || null,
+            school,
+            year_level: yearLevel,
+            course: row?.course || null,
+            scholarship_status: "Scholar",
+            scholar_type: scholarType
+          }
+        });
+        if (createError || !created?.user?.id) {
+          throw new Error(createError?.message || `Could not create imported user ${email}`);
+        }
+        const studentId = created.user.id;
+        const { data: updatedProfile, error: updateError } = await adminClient
+          .from("profiles")
+          .update({
+            scholarship_status: "Scholar",
+            scholar_type: scholarType,
+            scholar_status: scholarStatus,
+            requirements_status: "Complete",
+            added_by_admin: true,
+            graduated_at: graduatedAt || null,
+            year_level: yearLevel,
+            import_category: category,
+            imported_at: importedAt
+          })
+          .eq("id", studentId)
+          .select("*")
+          .single();
+        if (updateError || !updatedProfile) {
+          throw new Error(updateError?.message || `Could not finalize imported profile for ${email}`);
+        }
+
+        const { error: termError } = await adminClient
+          .from("scholar_term_records")
+          .upsert({
+            student_id: studentId,
+            academic_year: academicYear,
+            semester,
+            school,
+            year_level: yearLevel,
+            course: row?.course || null,
+            scholar_type: scholarType,
+            is_new_this_term: category === "new",
+            scholar_status: scholarStatus,
+            requirements_status: "Complete",
+            graduated_at: graduatedAt || null
+          }, { onConflict: "student_id,academic_year,semester" });
+        if (termError) throw new Error(termError.message);
+
+        savedAccounts.push(updatedProfile);
+      }
+
+      return new Response(JSON.stringify({
+        success: true,
+        accounts: savedAccounts,
+        available_at: importedAt,
+        import_category: category
+      }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
+      });
+    }
+
     let fileBuffer: ArrayBuffer;
 
     if (contentType.includes("multipart/form-data")) {

@@ -210,35 +210,53 @@ export const importScholarsApi = async (scholars, category = 'new', term = {}) =
   });
 
   if (!newImports.length) throw new Error('No new students to import. Their emails may already exist in the roster or pending queue.');
-  if (!isMysqlBackend) throw new Error('Excel roster imports use XAMPP/MySQL. Start the PHP API and set VITE_BACKEND=mysql before importing.');
-  if (!cloudReady() || !supabase) throw new Error('Your MySQL session is not connected. Sign in again and check that the PHP API is running.');
+  if (!cloudReady() || !supabase) throw new Error('Sign in as an administrator with a connected database before importing.');
   const rows = newImports.map(item => ({
-      name: item.name,
-      email: item.email,
-      first_name: item.firstName || null,
-      middle_name: item.middleName || null,
-      last_name: item.lastName || null,
-      phone: item.phone || null,
-      sex: item.sex || null,
-      purok: item.purok || null,
-      barangay: item.barangay || null,
-      municipality: item.municipality || null,
-      school: item.school || null,
-      course: item.course || null,
-      year_level: item.yearLevel || item.year || null,
-      graduated_at: item.graduatedAt || null
+    name: item.name,
+    email: item.email,
+    first_name: item.firstName || null,
+    middle_name: item.middleName || null,
+    last_name: item.lastName || null,
+    phone: item.phone || null,
+    sex: item.sex || null,
+    purok: item.purok || null,
+    barangay: item.barangay || null,
+    municipality: item.municipality || null,
+    school: item.school || null,
+    course: item.course || null,
+    year_level: item.yearLevel || item.year || null,
+    graduated_at: item.graduatedAt || null
   }));
-  const { data: result, error } = await supabase.rpc('rpc_import_scholar_rows', {
-    p_rows: rows,
-    p_import_category: category,
-    p_academic_year: term.academicYear || '',
-    p_semester: term.semester || ''
-  });
-  if (error) throw new Error(`Could not save the Excel import to MySQL: ${error.message}`);
+  const academicYear = term.academicYear || '';
+  const semester = term.semester || '';
+  let result;
+  if (isMysqlBackend) {
+    const { data, error } = await supabase.rpc('rpc_import_scholar_rows', {
+      p_rows: rows,
+      p_import_category: category,
+      p_academic_year: academicYear,
+      p_semester: semester
+    });
+    if (error) throw new Error(`Could not save the Excel import to MySQL: ${error.message}`);
+    result = data;
+  } else {
+    const { data, error } = await supabase.functions.invoke('excel-import', {
+      body: { action: 'import', rows, category, academicYear, semester }
+    });
+    if (error) {
+      let detail = '';
+      try {
+        const payload = await error?.context?.json?.();
+        if (payload?.error) detail = payload.error;
+      } catch {}
+      throw new Error(`Could not save the Excel import to Supabase: ${detail || error.message}`);
+    }
+    if (data?.error) throw new Error(data.error);
+    result = data;
+  }
   const accounts = (result?.accounts || []).map(toScholarAccount);
-  if (accounts.length !== rows.length) throw new Error('MySQL did not confirm every imported student row.');
-  const availableAt = result.available_at || '';
-  return { success: true, count: accounts.length, accounts, category, availableAt, destination: excelImportDestinationLabel(category) };
+  if (accounts.length !== rows.length) throw new Error('The database did not confirm every imported student row.');
+  return { success: true, count: accounts.length, accounts, category, availableAt: result.available_at || '', destination: excelImportDestinationLabel(category) };
 };
 
 const toScholarAccount = row => ({

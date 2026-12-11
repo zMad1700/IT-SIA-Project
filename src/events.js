@@ -815,16 +815,20 @@ export const bind = () => {
       let parsedScholars = [];
       const categoryDetails = {
         new: { type: 'New scholar', status: 'New · Active' },
-        active: { type: 'Active scholar', status: 'Active after 7 days' },
-        inactive: { type: 'Inactive scholar', status: 'Inactive after 7 days' },
-        old: { type: 'Old scholar', status: 'Graduate after 7 days' }
+        active: { type: 'Active scholar', status: 'Active' },
+        inactive: { type: 'Inactive scholar', status: 'Inactive' },
+        old: { type: 'Old scholar', status: 'Graduated' }
       };
       const selectedCategory = () => categorySelect?.value || 'new';
       const updateCategoryDescription = () => {
         const category = selectedCategory();
-        if (categoryNote) categoryNote.textContent = category === 'new'
-          ? 'New scholars appear in New Scholars immediately, then move to Active Scholars after 7 days.'
-          : `Imported records are saved in MySQL now and appear under ${categoryDetails[category]?.type} after 7 days.`;
+        const destinationName = {
+          new: 'New Scholars',
+          active: 'Active Scholars',
+          inactive: 'Inactive Scholars',
+          old: 'Old Scholars'
+        }[category] || 'Scholar roster';
+        if (categoryNote) categoryNote.textContent = `Imported records are saved immediately under ${destinationName}.`;
         if (parsedScholars.length && confirmBtn) confirmText.textContent = `Import ${parsedScholars.length} as ${categoryDetails[category]?.type}`;
         modal.querySelectorAll('.preview-type').forEach(node => { node.textContent = categoryDetails[category]?.type || ''; });
         modal.querySelectorAll('.preview-status').forEach(node => { node.textContent = categoryDetails[category]?.status || ''; });
@@ -931,15 +935,9 @@ export const bind = () => {
               if (importResult.accounts?.length) saveAccounts([...getAccounts(), ...importResult.accounts]);
             }, 'Importing...');
             closeModal();
-            const dueDate = importResult.availableAt
-              ? new Date(`${String(importResult.availableAt).replace(' ', 'T')}Z`).toLocaleString()
-              : '';
-            showToast(`Imported ${importResult.count} records to MySQL. ${importResult.destination || excelImportDestinationLabel(importResult.category)}.${dueDate ? ` Scheduled category date: ${dueDate}.` : ''}`, 'success');
-            if (dueDate) {
-              const delay = Math.max(0, new Date(`${String(importResult.availableAt).replace(' ', 'T')}Z`).getTime() - Date.now() + 1000);
-              window.setTimeout(() => renderRoute(location.hash.slice(1) || getCurrentRoute()), Math.min(delay, 7 * 24 * 60 * 60 * 1000 + 2000));
-            }
-            adminDetail('scholars');
+            showToast(`Imported ${importResult.count} records. ${importResult.destination || excelImportDestinationLabel(importResult.category)}.`, 'success');
+            const detailRoute = { new: 'scholars', active: 'active', inactive: 'inactive', old: 'scholarships' }[importResult.category] || 'scholars';
+            adminDetail(detailRoute);
             refresh();
           } catch (err) {
             showToast('Import failed: ' + (err.message || 'Unknown error'), 'error');

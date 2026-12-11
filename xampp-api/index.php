@@ -434,7 +434,7 @@ function rpcEndpoint(): never {
                 $type=$category==='old'?'Old scholar':'New scholar';
                 $status=$category==='inactive'?'Non-active':($category==='old'?'Old scholar':'Active');
                 $yearLevel=$category==='old'?'Graduated':null;
-                $importedAt=gmdate('Y-m-d H:i:s');$availableAt=gmdate('Y-m-d H:i:s',time()+7*24*60*60);$saved=[];
+                $importedAt=gmdate('Y-m-d H:i:s');$availableAt=$importedAt;$saved=[];
                 $schoolLookup=$pdo->prepare('SELECT id FROM schools WHERE name=?');
                 $userCheck=$pdo->prepare('SELECT id FROM users WHERE LOWER(email)=LOWER(?) LIMIT 1');
                 $insert=$pdo->prepare('INSERT INTO users (name,email,password,role,first_name,middle_name,last_name,phone,sex,purok,barangay,municipality,school_id,year_level,course,graduated_at,import_category,imported_at,scholar_type,requirements_status,scholar_status,added_by_admin,created_at,updated_at) VALUES (?,?,?,\'user\',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'Complete\',?,1,?,?)');
@@ -532,18 +532,24 @@ function aiEndpoint(string $name): never {
     if(!function_exists('curl_init'))respond(['error'=>'The PHP cURL extension is required for AI requests. Enable it on the PHP host.'],503);
     $providerError=null;
     if($geminiKey!==''){
-        $model=trim((string)getenv('GEMINI_MODEL'))?:'gemini-flash-lite-latest';$contents=[];
+        $customModel=trim((string)getenv('GEMINI_MODEL'));
+        $models=array_values(array_unique(array_filter([$customModel,'gemini-flash-lite-latest','gemini-flash-latest','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.0-flash'])));
+        $contents=[];
         foreach($history as $turn)$contents[]=['role'=>$turn['role']==='assistant'?'model':'user','parts'=>[['text'=>$turn['text']]]];
         $contents[]=['role'=>'user','parts'=>[['text'=>$safeInput]]];
-        $url='https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
-        $payload=['systemInstruction'=>['parts'=>[['text'=>$instructions]]],'contents'=>$contents,'generationConfig'=>['maxOutputTokens'=>$studentAssistant?450:350,'temperature'=>0.3],'safetySettings'=>[
+        $payload=['systemInstruction'=>['parts'=>[['text'=>$instructions]]],'contents'=>$contents,'generationConfig'=>['maxOutputTokens'=>($studentAssistant||$adminAssistant)?450:350,'temperature'=>0.3],'safetySettings'=>[
             ['category'=>'HARM_CATEGORY_HARASSMENT','threshold'=>'BLOCK_MEDIUM_AND_ABOVE'],
             ['category'=>'HARM_CATEGORY_HATE_SPEECH','threshold'=>'BLOCK_MEDIUM_AND_ABOVE'],
             ['category'=>'HARM_CATEGORY_SEXUALLY_EXPLICIT','threshold'=>'BLOCK_MEDIUM_AND_ABOVE'],
             ['category'=>'HARM_CATEGORY_DANGEROUS_CONTENT','threshold'=>'BLOCK_MEDIUM_AND_ABOVE']
         ]];
-        $result=aiHttpRequest($url,$payload,['x-goog-api-key: '.$geminiKey]);$providerError=$result['error'];
-        if($result['json']){$json=$result['json'];if(!empty($json['promptFeedback']['blockReason'])||($json['candidates'][0]['finishReason']??'')==='SAFETY')respond(['data'=>['answer'=>$refusal]]);$candidate=$json['candidates'][0]['content']['parts']??[];$answer=trim(implode("\n",array_map(fn($part)=>(string)($part['text']??''),$candidate)));if($answer!=='')respond(['data'=>['answer'=>aiOutputIsUnsafe($answer)?$refusal:$answer]]);}
+        foreach($models as $model){
+            $url='https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
+            $result=aiHttpRequest($url,$payload,['x-goog-api-key: '.$geminiKey]);$providerError=$result['error'];
+            if($result['json']){$json=$result['json'];if(!empty($json['promptFeedback']['blockReason'])||($json['candidates'][0]['finishReason']??'')==='SAFETY')respond(['data'=>['answer'=>$refusal]]);$candidate=$json['candidates'][0]['content']['parts']??[];$answer=trim(implode("\n",array_map(fn($part)=>(string)($part['text']??''),$candidate)));if($answer!=='')respond(['data'=>['answer'=>aiOutputIsUnsafe($answer)?$refusal:$answer]]);}
+            if(preg_match('/HTTP (401|403)/',(string)$providerError))break;
+            if(preg_match('/HTTP (503|429)/',(string)$providerError))usleep(350000);
+        }
     }else{
         $moderation=aiHttpRequest('https://api.openai.com/v1/moderations',['model'=>'omni-moderation-latest','input'=>$safeInput],['Authorization: Bearer '.$openAiKey]);
         if($moderation['error']||!isset($moderation['json']['results'][0]['flagged'])){error_log('ScholarHub AI moderation is unavailable: '.($moderation['error']??'invalid response'));respond(['error'=>'Safety review is temporarily unavailable. Please try later or use the Help Center.'],503);}
