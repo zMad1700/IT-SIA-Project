@@ -14,7 +14,7 @@ function loadEnvMap(array $paths): array {
     foreach ($paths as $path) {
         if (!is_file($path)) continue;
         foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
-            $trimmed = trim($line);
+            $trimmed = trim((string)preg_replace('/^\xEF\xBB\xBF/', '', $line));
             if ($trimmed === '' || str_starts_with($trimmed, '#') || !str_contains($trimmed, '=')) continue;
             [$key, $val] = explode('=', $trimmed, 2);
             $key = trim($key);
