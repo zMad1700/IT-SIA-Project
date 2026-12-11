@@ -2611,9 +2611,13 @@ body.dark .scholarship-choice.non-scholar-choice.selected .scholarship-choice-do
 
 .modern-show-pass {
   position: absolute;
-  right: 12px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  padding: 4px;
   color: var(--muted);
   background: none;
+  border-radius: 6px;
 }
 
 .field-label-row {
@@ -7004,7 +7008,7 @@ html {
 body {
   color: var(--ink);
   background: var(--bg);
-  font-family: 'Plus Jakarta Sans', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   letter-spacing: -0.01em;
 }
 
@@ -7234,8 +7238,8 @@ textarea:focus-visible,
 .hero-page-title {
   color: #17263c;
   font-size: clamp(24px, 2.2vw, 30px);
-  font-weight: 750;
-  letter-spacing: -1.1px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
   line-height: 1.2;
 }
 
@@ -7248,11 +7252,27 @@ textarea:focus-visible,
 }
 
 .pill-back-btn {
-  margin-bottom: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  width: fit-content;
+  margin-bottom: 10px;
+  padding: 7px 12px;
   color: #52647b;
   background: #fff;
-  border-color: #dfe6ef;
+  border: 1px solid #dfe6ef;
   border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.pill-back-btn:hover {
+  color: #1c2e46;
+  background: #f4f7fb;
+  border-color: #cbd7e6;
 }
 
 .pill-back-btn:hover {
@@ -7305,7 +7325,8 @@ textarea:focus-visible,
 .stat-metric-value {
   color: #17263c;
   font-size: 28px;
-  font-weight: 750;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .card-header {
@@ -7355,7 +7376,7 @@ textarea:focus-visible,
   min-height: 36px;
   border-radius: 8px;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
   box-shadow: none;
   transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
 }
@@ -7527,7 +7548,7 @@ textarea:focus-visible,
 .count-badge {
   border-radius: 7px;
   font-size: 10.5px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .status-pill {
@@ -8154,7 +8175,7 @@ body.dark .status-pill-info {
   border: 1px solid #e4e9f0;
   border-radius: 7px;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 600;
   transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -8406,12 +8427,56 @@ body.dark .status-pill-info {
 
 .auth-main-title {
   color: #1c2e46;
-  letter-spacing: -0.9px;
+  letter-spacing: -0.025em;
 }
 
 .auth-sub-title {
   color: #6d7c90;
   line-height: 1.65;
+  text-wrap: balance;
+}
+
+body.dark .auth-main-title {
+  color: #f0f5fc;
+}
+
+body.dark .auth-sub-title {
+  color: #aebdd0;
+}
+
+body.dark .pill-back-btn {
+  color: #c8d6e8;
+  background: #1d2b40;
+  border-color: #34465e;
+}
+
+body.dark .pill-back-btn:hover {
+  color: #f0f5fc;
+  background: #253650;
+  border-color: #465d7d;
+}
+
+body.dark .modern-field label,
+body.dark .remember-me-label,
+body.dark .modern-checkbox-label {
+  color: #c6d2e1;
+}
+
+body.dark .auth-foot-text {
+  color: #9bb0c9;
+}
+
+body.dark .auth-footer-bar {
+  color: #8fa1b8;
+  border-color: #304158;
+}
+
+body.dark .stat-metric-value {
+  color: #f0f5fc;
+}
+
+body.dark .card-subtitle {
+  color: #9cb0c8;
 }
 
 .modern-auth-form .primary-pill-btn {
@@ -8529,8 +8594,8 @@ body.dark .thread-bubble.admin {
 .auth-visual-topline {
   gap: 11px;
   font-size: 15px;
-  font-weight: 750;
-  letter-spacing: -0.2px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .auth-visual-mark,
@@ -8579,8 +8644,8 @@ body.dark .thread-bubble.admin {
   margin: 15px 0 13px;
   color: #fff;
   font-size: clamp(35px, 4vw, 51px);
-  font-weight: 780;
-  letter-spacing: -2px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
   line-height: 1.08;
 }
 
@@ -8622,7 +8687,7 @@ body.dark .thread-bubble.admin {
 .auth-preview-footer { justify-content: space-between; gap: 12px; color: #b9cbe0; font-size: 10px; }
 .auth-preview-footer > span { display: inline-flex; align-items: center; gap: 6px; }
 .auth-preview-footer > span svg { color: #60d5a6; }
-.auth-preview-footer b { color: #d8e8fa; font-size: 10px; font-weight: 650; }
+.auth-preview-footer b { color: #d8e8fa; font-size: 10px; font-weight: 600; }
 
 .auth-visual-bottom { gap: 8px; margin-top: 24px; color: #a9bed8; font-size: 10px; }
 .auth-visual-bottom svg { color: #8db7e8; }
@@ -9304,8 +9369,14 @@ body.dark .category-filter-pill.active {
 }
 
 .assistant-message-warning {
-  border: 1px solid rgba(248, 113, 113, 0.38);
-  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  background: rgba(239, 68, 68, 0.08);
+  color: #991b1b;
+}
+
+body.dark .assistant-message-warning {
+  border-color: rgba(248, 113, 113, 0.38);
+  background: rgba(239, 68, 68, 0.14);
   color: #fecaca;
 }
 
@@ -9435,7 +9506,7 @@ body.dark .category-filter-pill.active {
   background: var(--card-subtle);
   font: inherit;
   font-size: 10.5px;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -11185,7 +11256,7 @@ body.dark .auth-brand-badge .brand-title span {
   background: transparent;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
   white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
@@ -11259,19 +11330,69 @@ body.dark .application-workspace-panel .empty-state-desc {
 .excel-import-category-label {
   display: block;
   margin: 0 0 0.45rem;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 #excel-import-category {
   width: 100%;
-  min-height: 46px;
+  min-height: 44px;
   margin-bottom: 0.45rem;
-  padding: 0.7rem 0.85rem;
-  border: 1px solid var(--border-color, #334155);
-  border-radius: 0.7rem;
-  background: var(--surface-2, #172338);
-  color: inherit;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
   font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+#excel-import-category:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-ring, rgba(37, 99, 235, 0.14));
+}
+
+body.dark #excel-import-category {
+  background: #1d2b40;
+  color: #e2e8f0;
+  border-color: #34465e;
+}
+
+.modern-data-table-wrap th,
+.modern-data-table-wrap td,
+.modern-mini-table th,
+.modern-mini-table td {
+  vertical-align: middle;
+}
+
+.excel-preview-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1.2fr 1fr 0.9fr 0.9fr;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.excel-preview-row .preview-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.excel-preview-row .preview-school,
+.excel-preview-row .preview-course,
+.excel-preview-row .preview-type,
+.excel-preview-row .preview-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .excel-import-category-note {
