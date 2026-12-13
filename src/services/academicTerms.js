@@ -267,12 +267,6 @@ const nextAcademicTerm = term => {
   return { academicYear: `${start + 1}-${start + 2}`, semester: 'First Semester' };
 };
 
-const promoteYear = year => ({
-  '1st Year': '2nd Year',
-  '2nd Year': '3rd Year',
-  '3rd Year': '4th Year'
-}[year] || year);
-
 export const createNextAcademicTerm = () => {
   const terms = getAcademicTerms();
   const source = terms.find(term => term.key === getSelectedAcademicTermKey());
