@@ -376,10 +376,10 @@ export const adminDashboard = () => {
               <button class="total-scholar-details" type="button" data-total-scholar-details>View details ${icon('arrow-right', 14)}</button>
             </div>
           </article>
-          ${stat('Old Scholars', null, '', 'award', 'cyan', 'scholarships')}
-          ${stat('Active Scholars', null, '', 'user-check', 'green', 'active-total')}
-          ${stat('New Scholars', null, '', 'sparkles', 'purple', 'scholars')}
-          ${stat('Inactive Scholars', null, '', 'user-x', 'rose', 'inactive')}
+          ${stat('Old Scholars', oldScholars, '', 'award', 'cyan', 'scholarships')}
+          ${stat('Active Scholars', activeScholars, '', 'user-check', 'green', 'active-total')}
+          ${stat('New Scholars', newScholars, '', 'sparkles', 'purple', 'scholars')}
+          ${stat('Inactive Scholars', inactiveScholars, '', 'user-x', 'rose', 'inactive')}
           ${stat('Pending Review', pendingCount, pendingCount > 0 ? '-1.2%' : '0.0%', 'clock-3', 'purple', 'review')}
         </section>
 

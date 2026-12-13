@@ -102,19 +102,55 @@ export const getTermRoster = (accounts = getAccounts(), key = getSelectedAcademi
   if (!term) return [];
   const roster = new Map(term.records.map(record => [String(record.studentId || record.email).toLowerCase(), record]));
 
-  // New accounts belong to the latest active term; historical terms remain unchanged.
+  // New or updated accounts belong to the latest active term; historical terms remain unchanged.
   const latestTerm = getAcademicTerms().at(-1);
   if (term.key === latestTerm?.key) {
+    const accountById = new Map(accounts.map(account => [accountKey(account), account]));
     const additions = [];
+    let dirty = false;
+
+    for (const [id, existing] of [...roster.entries()]) {
+      const account = accountById.get(id);
+      if (account && !isScholar(account)) {
+        roster.delete(id);
+        dirty = true;
+        continue;
+      }
+      if (account && isScholar(account)) {
+        const nextStatus = account.scholarStatus || existing.scholarStatus || 'Active';
+        const nextType = account.scholarType || existing.scholarType || 'New scholar';
+        const nextIsNew = nextStatus === 'Active' && nextType === 'Old scholar'
+          ? false
+          : Boolean(existing.isNewThisTerm);
+        if (
+          existing.scholarStatus !== nextStatus ||
+          existing.scholarType !== nextType ||
+          Boolean(existing.isNewThisTerm) !== nextIsNew
+        ) {
+          const synced = {
+            ...existing,
+            scholarStatus: nextStatus,
+            scholarType: nextType,
+            isNewThisTerm: nextIsNew
+          };
+          roster.set(id, synced);
+          additions.push(synced);
+          dirty = true;
+        }
+      }
+    }
+
     accounts.filter(isScholar).forEach(account => {
       const id = accountKey(account);
       if (!roster.has(id)) {
         const snapshot = snapshotOf(account);
         roster.set(id, snapshot);
         additions.push(snapshot);
+        dirty = true;
       }
     });
-    if (roster.size !== term.records.length) {
+
+    if (dirty || roster.size !== term.records.length) {
       term.records = [...roster.values()];
       writeStore(getAcademicTerms().map(item => item.key === term.key ? term : item));
     }
@@ -126,7 +162,7 @@ export const getTermRoster = (accounts = getAccounts(), key = getSelectedAcademi
   }
 
   return accounts
-    .filter(account => roster.has(accountKey(account)))
+    .filter(account => roster.has(accountKey(account)) && (term.key !== latestTerm?.key || isScholar(account)))
     .map(account => {
       const merged = { ...account, ...roster.get(accountKey(account)), id: account.id };
       if (merged.importCategory === 'new') merged.isNewThisTerm = shouldMarkExcelImportNewThisTerm(merged);
@@ -360,7 +396,7 @@ export const mergeCloudAcademicTermRecords = rows => {
       yearLevel: row.year_level || '',
       course: row.course || '',
       scholarType: row.scholar_type,
-      isNewThisTerm: row.is_new_this_term,
+      isNewThisTerm: Boolean(row.is_new_this_term),
       scholarStatus: row.scholar_status,
       requirementsStatus: row.requirements_status,
       graduatedAt: row.graduated_at || '',

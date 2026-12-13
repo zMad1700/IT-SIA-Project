@@ -4,6 +4,7 @@ import { icon, escapeHtml, displayName } from '../../utils/dom.js';
 import { registrationDate } from '../../utils/formatters.js';
 import { schools } from '../../config/constants.js';
 import { getAccounts, saveAccounts } from '../../services/storage.js';
+import { getTermRoster } from '../../services/academicTerms.js';
 import { accountYearLevel } from '../../services/auth.js';
 import { getScholarshipStatus } from '../../utils/scholarship.js';
 import { sidebar, topbar } from '../../components/layout.js';
@@ -29,6 +30,20 @@ export const registeredAccountsPage = () => {
     .filter(account => account.role === 'user' && !account.addedByAdmin)
     .slice()
     .sort((a, b) => new Date(b.registeredAt) - new Date(a.registeredAt));
+
+  const termRosterByKey = new Map(
+    getTermRoster(accounts).map(entry => [String(entry.id || entry.email || '').toLowerCase(), entry])
+  );
+  const selectedClassificationFor = account => {
+    if (getScholarshipStatus(account) === 'Non-Scholar') return 'non-scholar';
+    if (['Non-active', 'Inactive'].includes(account.scholarStatus)) return 'inactive-scholar';
+    if (account.scholarStatus === 'Old scholar') return 'old-scholar';
+    const termEntry = termRosterByKey.get(String(account.id || account.email || '').toLowerCase());
+    const isNew = termEntry
+      ? Boolean(termEntry.isNewThisTerm)
+      : account.scholarType === 'New scholar' && account.scholarStatus === 'Active';
+    return isNew ? 'new-scholar' : 'active-scholar';
+  };
 
   const registeredSchools = [
     ...new Set([...schools, ...registeredAccounts.map(account => account.school).filter(Boolean)])
@@ -147,11 +162,16 @@ export const registeredAccountsPage = () => {
                                 ${icon('eye', 16)}
                               </button>
                               <select class="pill-select compact-select" data-registered-classification="${escapeHtml(account.email)}" aria-label="Scholar classification for ${escapeHtml(displayName(account))}">
-                                <option value="non-scholar" ${getScholarshipStatus(account) === 'Non-Scholar' ? 'selected' : ''}>Non-Scholar</option>
-                                <option value="new-scholar" ${getScholarshipStatus(account) === 'Scholar' && account.scholarType === 'New scholar' && account.scholarStatus === 'Active' ? 'selected' : ''}>New Scholar</option>
-                                <option value="old-scholar" ${account.scholarStatus === 'Old scholar' || account.scholarType === 'Old scholar' ? 'selected' : ''}>Old Scholar</option>
-                                <option value="active-scholar" ${getScholarshipStatus(account) === 'Scholar' && account.scholarStatus === 'Active' && account.scholarType !== 'New scholar' ? 'selected' : ''}>Active Scholar</option>
-                                <option value="inactive-scholar" ${getScholarshipStatus(account) === 'Scholar' && account.scholarStatus === 'Non-active' ? 'selected' : ''}>Inactive</option>
+                                ${(() => {
+                                  const selectedClass = selectedClassificationFor(account);
+                                  return `
+                                    <option value="non-scholar" ${selectedClass === 'non-scholar' ? 'selected' : ''}>Non-Scholar</option>
+                                    <option value="new-scholar" ${selectedClass === 'new-scholar' ? 'selected' : ''}>New Scholar</option>
+                                    <option value="old-scholar" ${selectedClass === 'old-scholar' ? 'selected' : ''}>Old Scholar</option>
+                                    <option value="active-scholar" ${selectedClass === 'active-scholar' ? 'selected' : ''}>Active Scholar</option>
+                                    <option value="inactive-scholar" ${selectedClass === 'inactive-scholar' ? 'selected' : ''}>Inactive</option>
+                                  `;
+                                })()}
                               </select>
                               <button type="button" class="primary-pill-btn registered-save-btn" data-save-registered-classification="${escapeHtml(account.email)}" title="Save classification" aria-label="Save classification">
                                 ${icon('save', 16)}

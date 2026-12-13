@@ -7,6 +7,7 @@ import { supabase, cloudReady, checkSupabaseAuthHealth, isMysqlBackend } from '.
 import {
   getTermRoster,
   saveTermAccount,
+  removeTermAccount,
   setSelectedAcademicTermKey,
   getSelectedAcademicTerm,
   isLatestAcademicTerm,
@@ -1263,7 +1264,18 @@ export const bind = () => {
           scholarStatus: cloudChanges.scholar_status,
           requirementsStatus: cloudChanges.scholarship_status === 'Scholar' ? account.requirementsStatus || 'Complete' : account.requirementsStatus
         };
-        saveAccounts(getAccounts().map(item => item.email === email ? { ...item, ...localChanges } : item));
+        const updatedAccount = { ...account, ...localChanges };
+        saveAccounts(getAccounts().map(item => item.email === email ? updatedAccount : item));
+        if (selection === 'non-scholar') {
+          removeTermAccount(updatedAccount);
+        } else {
+          saveTermAccount(updatedAccount, {
+            scholarType: localChanges.scholarType || 'New scholar',
+            scholarStatus: localChanges.scholarStatus,
+            isNewThisTerm: selection === 'new-scholar',
+            requirementsStatus: localChanges.requirementsStatus
+          });
+        }
         if (cloudChanges.scholarship_status === 'Scholar') addNotification({
           type: 'status', title: 'Scholarship Status Updated',
           message: `Your account classification was updated to ${selection.replace('-', ' ')}.`,
@@ -1304,6 +1316,7 @@ export const bind = () => {
             if (error) return showToast(`Could not deactivate cloud account: ${error.message}`, 'error');
             showToast('Cloud account deactivated to preserve audit integrity.', 'info');
           }
+          removeTermAccount(account);
           saveAccounts(getAccounts().filter(item => item.email !== email));
           showToast(`Account for ${studentName} has been deleted.`, 'info');
           registeredAccountsPage();
