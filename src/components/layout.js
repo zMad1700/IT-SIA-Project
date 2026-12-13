@@ -15,6 +15,7 @@ export const sidebar = (admin, page = 'overview') => {
   const mainNav = admin
     ? [
         ['layout-grid', 'Overview', 'overview'],
+        ['sparkles', 'New Scholars', 'scholars'],
         ['file-text', 'Applications', 'applications'],
         ['megaphone', 'Announcements', 'announcements'],
         ['users', 'Registered Accounts', 'registered-accounts']
