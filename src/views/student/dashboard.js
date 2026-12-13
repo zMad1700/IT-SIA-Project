@@ -102,9 +102,12 @@ export const studentStatusHeroMarkup = user => {
   const documentKey = `scholarHubRenewalDocuments:${user?.id || user?.email || 'guest'}`;
   let uploaded = {};
   try { uploaded = JSON.parse(localStorage.getItem(documentKey) || '{}'); } catch { uploaded = {}; }
-  const cogUploaded = Boolean(uploaded.cog);
-  const corUploaded = Boolean(uploaded.cor);
-  const idUploaded = Boolean(uploaded['student-id']);
+  const cloudDocs = getRenewalDocs().filter(d => (user?.id && String(d.student_id) === String(user.id)) || d.studentEmail === user?.email);
+  const hasDocType = (localKey, docType) =>
+    Boolean(uploaded[localKey] || cloudDocs.some(d => d.document_type === docType));
+  const cogUploaded = hasDocType('cog', 'COG');
+  const corUploaded = hasDocType('cor', 'COR');
+  const idUploaded = hasDocType('student-id', 'Student ID');
   const allMandatoryUploaded = cogUploaded && corUploaded && idUploaded;
 
   return `<section class="modern-card student-status-hero-card">
@@ -173,33 +176,42 @@ export const requirementsChecklistMarkup = user => {
     'barangay-clearance': cloudDocs.find(d => d.document_type === 'Barangay Clearance')
   };
 
+  const resolveChecklistStatus = (cloudDoc, localDoc, fallbackStatus = 'Pending') => {
+    if (cloudDoc) {
+      if (cloudDoc.status === 'Approved' || cloudDoc.status === 'Rejected') return cloudDoc.status;
+      return 'Submitted';
+    }
+    if (localDoc) return localDoc.status || 'Submitted';
+    return fallbackStatus;
+  };
+
   const checklistItems = [
     {
       title: 'Certificate of Grades (COG)',
       id: 'cog',
       detail: 'Official transcript or grade slip from the preceding semester with no failing grades.',
-      status: cloudDocMap.cog?.status || uploaded.cog?.status || (uploaded.cog || cloudDocMap.cog ? 'Submitted' : (isLacking ? 'Lacking' : 'Pending')),
+      status: resolveChecklistStatus(cloudDocMap.cog, uploaded.cog, isLacking ? 'Lacking' : 'Pending'),
       required: true
     },
     {
       title: 'Certificate of Registration / Enrollment (COR)',
       id: 'cor',
       detail: 'Official registration form stamped by your university registrar.',
-      status: cloudDocMap.cor?.status || uploaded.cor?.status || (uploaded.cor || cloudDocMap.cor ? 'Submitted' : 'Pending'),
+      status: resolveChecklistStatus(cloudDocMap.cor, uploaded.cor),
       required: true
     },
     {
       title: 'Valid Student ID / Clearance',
       id: 'student-id',
       detail: 'Current academic year student identification card or department clearance.',
-      status: cloudDocMap['student-id']?.status || uploaded['student-id']?.status || (uploaded['student-id'] || cloudDocMap['student-id'] ? 'Submitted' : 'Pending'),
+      status: resolveChecklistStatus(cloudDocMap['student-id'], uploaded['student-id']),
       required: true
     },
     {
       title: 'Barangay Certificate of Residency',
       id: 'barangay-clearance',
       detail: 'Proof of residency or local government scholarship endorsement.',
-      status: cloudDocMap['barangay-clearance']?.status || uploaded['barangay-clearance']?.status || (uploaded['barangay-clearance'] || cloudDocMap['barangay-clearance'] ? 'Submitted' : 'Pending'),
+      status: resolveChecklistStatus(cloudDocMap['barangay-clearance'], uploaded['barangay-clearance']),
       required: false
     }
   ];

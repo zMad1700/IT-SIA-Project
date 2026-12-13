@@ -39,10 +39,38 @@ export const adminApplicationsPage = () => {
       }));
   const applications = getApplicationsCache();
   const renewalSubmissions = getAllRenewalSubmissions({ academicYear: null, semester: null });
+  const checklistSubmissionsByStudent = [...renewalSubmissions.reduce((map, doc) => {
+    const key = String(doc.studentEmail || doc.student_id || doc.id).toLowerCase();
+    const existing = map.get(key) || {
+      key,
+      studentEmail: doc.studentEmail || '',
+      studentName: doc.studentName || 'Scholar',
+      school: doc.school || 'School not provided',
+      course: doc.course || '',
+      yearLevel: doc.yearLevel || '',
+      docs: [],
+      latestSubmittedAt: doc.submitted_at || ''
+    };
+    existing.docs.push(doc);
+    if (doc.submitted_at && (!existing.latestSubmittedAt || new Date(doc.submitted_at) > new Date(existing.latestSubmittedAt))) {
+      existing.latestSubmittedAt = doc.submitted_at;
+    }
+    map.set(key, existing);
+    return map;
+  }, new Map()).values()].map(group => {
+    const hasPending = group.docs.some(d => d.status === 'Pending');
+    const hasRejected = group.docs.some(d => d.status === 'Rejected');
+    const allApproved = group.docs.length > 0 && group.docs.every(d => d.status === 'Approved');
+    return {
+      ...group,
+      status: hasPending ? 'Submitted' : hasRejected ? 'Rejected' : allApproved ? 'Approved' : 'Submitted'
+    };
+  });
+  const totalQueueCount = applications.length + checklistSubmissionsByStudent.length;
   const submitted = applications.filter(item => item.status === 'Submitted').length;
   const renewalPending = renewalSubmissions.filter(item => item.status === 'Pending').length;
-  const activeWorkspace = applications.length ? 'scholarship' : 'renewal';
-  const activePendingCount = activeWorkspace === 'renewal' ? renewalPending : submitted;
+  const activeWorkspace = (applications.length === 0 && renewalSubmissions.length > 0) ? 'renewal' : 'scholarship';
+  const activePendingCount = activeWorkspace === 'renewal' ? renewalPending : (submitted + renewalPending);
 
   app.innerHTML = `<div class="portal admin">
     <div class="sidebar-backdrop"></div>
@@ -67,7 +95,7 @@ export const adminApplicationsPage = () => {
 
         <div class="application-workspace-tabs" role="tablist" aria-label="Application review sections">
           <button type="button" class="application-workspace-tab ${activeWorkspace === 'scholarship' ? 'active' : ''}" data-application-workspace="scholarship" role="tab" aria-selected="${activeWorkspace === 'scholarship'}">
-            ${icon('inbox', 16)} <span>Scholarship Applications</span><b>${applications.length}</b>
+            ${icon('inbox', 16)} <span>Scholarship Applications</span><b>${totalQueueCount}</b>
           </button>
           <button type="button" class="application-workspace-tab ${activeWorkspace === 'renewal' ? 'active' : ''}" data-application-workspace="renewal" role="tab" aria-selected="${activeWorkspace === 'renewal'}">
             ${icon('files', 16)} <span>Renewal Documents</span><b>${renewalSubmissions.length}</b>
@@ -79,7 +107,7 @@ export const adminApplicationsPage = () => {
           <div class="card-header table-control-bar">
             <div>
               <h2 class="card-title">Application Review Queue</h2>
-              <p class="card-subtitle">${applications.length} application${applications.length === 1 ? '' : 's'} received across all scholarship programs.</p>
+              <p class="card-subtitle">${totalQueueCount} submission${totalQueueCount === 1 ? '' : 's'} received across scholarship programs and requirement checklists.</p>
             </div>
             <div class="table-control-actions" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
               <div class="table-search-pill">
@@ -121,7 +149,7 @@ export const adminApplicationsPage = () => {
               <span>DECISION</span>
             </div>
             <div class="table-body-rows">
-              ${applications.length ? applications.map(application => {
+              ${totalQueueCount ? `${applications.map(application => {
                 const applicant = accounts.find(account => (account.id && String(account.id) === String(application.student_id)) || account.email === application.student_id);
                 const program = programs.find(item => String(item.id) === String(application.scholarship_id));
                 const status = application.status || 'Submitted';
@@ -153,7 +181,27 @@ export const adminApplicationsPage = () => {
                     </div>
                   </div>
                 </div>`;
-              }).join('') : `
+              }).join('')}${checklistSubmissionsByStudent.map(group => {
+                const docTypes = group.docs.map(d => d.document_type).join(' · ');
+                const academicSummary = [group.course, group.yearLevel].filter(v => v && v !== 'Not specified').join(' · ') || 'Academic information unavailable';
+                const search = `${group.studentName} ${group.studentEmail} ${group.school} ${docTypes}`.toLowerCase();
+                return `<div class="table-data-row application-review-row" data-status="${escapeHtml(group.status)}" data-search="${escapeHtml(search)}" style="grid-template-columns: 36px 1.4fr 1.2fr 1.3fr 110px 100px 1.2fr;">
+                  <div class="application-select-cell"></div>
+                  <div class="student-user-cell">
+                    <div class="student-avatar-circle">${escapeHtml((group.studentName || 'S')[0])}</div>
+                    <div><strong>${escapeHtml(group.studentName)}</strong><small class="email-subtext">${escapeHtml(group.studentEmail || 'Profile unavailable')}</small></div>
+                  </div>
+                  <div class="application-program-cell"><strong>Requirements Checklist (${group.docs.length}/4)</strong><small>${escapeHtml(docTypes)}</small></div>
+                  <div class="application-academic-cell"><strong>${escapeHtml(group.school)}</strong><small>${escapeHtml(academicSummary)}</small></div>
+                  <small class="date-cell">${group.latestSubmittedAt ? postTime(group.latestSubmittedAt) : 'Submitted'}</small>
+                  <div><span class="status-pill ${statusClass(group.status)}">${escapeHtml(group.status)}</span></div>
+                  <div class="application-actions-cell" style="display:flex;align-items:center;gap:8px;">
+                    <button type="button" class="table-edit-btn" data-open-student-renewal-docs="${escapeHtml(group.studentEmail)}">
+                      ${icon('files', 13)} Review Files
+                    </button>
+                  </div>
+                </div>`;
+              }).join('')}` : `
                 <div class="empty-state-card">
                   <div class="empty-state-icon-wrap">${icon('inbox', 26)}</div>
                   <h3 class="empty-state-title">No Applications in Queue</h3>
@@ -180,7 +228,10 @@ export const adminApplicationsPage = () => {
               <h2 class="card-title">Renewal Document Review Queue</h2>
               <p class="card-subtitle">${renewalSubmissions.length} renewal document${renewalSubmissions.length === 1 ? '' : 's'} submitted from student checklists. ${renewalPending} awaiting review.</p>
             </div>
-            <span class="status-pill ${renewalPending ? 'status-pill-pending' : 'status-pill-done'}">${icon('files', 13)} ${renewalPending} Pending</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" class="secondary-pill-btn" data-reset-renewal-student hidden>Show all students</button>
+              <span class="status-pill ${renewalPending ? 'status-pill-pending' : 'status-pill-done'}">${icon('files', 13)} ${renewalPending} Pending</span>
+            </div>
           </div>
           ${renewalSubmissions.length ? `<div class="renewal-review-list">
             ${renewalSubmissions.map(doc => {
@@ -188,7 +239,7 @@ export const adminApplicationsPage = () => {
               const statusStyle = status === 'Approved' ? 'status-pill-done' : status === 'Rejected' ? 'status-pill-danger' : 'status-pill-pending';
               const academicTerm = [doc.academic_year, doc.semester].filter(Boolean).join(' · ') || 'Term not specified';
               const studentSummary = [doc.school, doc.course, doc.yearLevel].filter(value => value && value !== 'Not specified').join(' · ');
-              return `<article class="renewal-review-row" data-renewal-review-row data-document-status="${escapeHtml(status)}">
+              return `<article class="renewal-review-row" data-renewal-review-row data-student-email="${escapeHtml(doc.studentEmail || '')}" data-document-status="${escapeHtml(status)}">
                 <div class="renewal-review-student">
                   <span class="renewal-review-avatar">${icon('user-round', 16)}</span>
                   <div><strong>${escapeHtml(doc.studentName)}</strong><small>${escapeHtml(doc.studentEmail || 'Student email unavailable')}</small></div>

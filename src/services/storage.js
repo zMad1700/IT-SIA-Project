@@ -1041,6 +1041,14 @@ export const loadCloudWorkspace = async (account, { force = true } = {}) => {
     }
     if (!docsResult?.error && docsResult?.data) {
       saveRenewalDocs(docsResult.data);
+    } else if (docsResult?.error && account.role === 'admin') {
+      const { data: fallbackDocs, error: fallbackError } = await supabase
+        .from('renewal_documents')
+        .select('*')
+        .order('submitted_at', { ascending: false });
+      if (!fallbackError && fallbackDocs) {
+        saveRenewalDocs(fallbackDocs);
+      }
     }
 
     if (account.role === 'admin') {

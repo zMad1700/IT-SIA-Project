@@ -1878,6 +1878,16 @@ export const bind = () => {
         'barangay-clearance': 'Barangay Clearance'
       };
       const docType = typeMap[docId] || 'COG';
+      const uploadLabel = input.closest('.checklist-upload-btn');
+      const originalHtml = uploadLabel ? uploadLabel.innerHTML : '';
+      if (uploadLabel) {
+        input.disabled = true;
+        uploadLabel.classList.add('is-uploading');
+        uploadLabel.firstChild?.nodeType === Node.TEXT_NODE && (uploadLabel.firstChild.nodeValue = '');
+        const statusSpan = uploadLabel.querySelector('span') || document.createElement('span');
+        statusSpan.textContent = 'Uploading...';
+        if (!statusSpan.parentElement) uploadLabel.prepend(statusSpan);
+      }
 
       try {
         await uploadRenewalDocument({
@@ -1887,7 +1897,7 @@ export const bind = () => {
         });
         let documents = {};
         try { documents = JSON.parse(localStorage.getItem(input.dataset.documentKey) || '{}'); } catch { documents = {}; }
-        documents[docId] = { name: file.name, type: file.type, uploadedAt: new Date().toISOString() };
+        documents[docId] = { name: file.name, type: file.type, status: 'Submitted', uploadedAt: new Date().toISOString() };
         localStorage.setItem(input.dataset.documentKey, JSON.stringify(documents));
         if (cloudSubmission) {
           showToast(`Document "${file.name}" uploaded and sent for admin review.`, 'success');
@@ -1897,6 +1907,10 @@ export const bind = () => {
       } catch (err) {
         console.warn('Renewal document upload failed:', err);
         input.value = '';
+        if (uploadLabel && originalHtml) {
+          uploadLabel.classList.remove('is-uploading');
+          uploadLabel.innerHTML = originalHtml;
+        }
         if (cloudSubmission) {
           showToast(`Upload failed. The admin has not received this file. ${err.message}`, 'error');
           return;
@@ -1905,7 +1919,7 @@ export const bind = () => {
         reader.onload = () => {
           let documents = {};
           try { documents = JSON.parse(localStorage.getItem(input.dataset.documentKey) || '{}'); } catch { documents = {}; }
-          documents[docId] = { name: file.name, type: file.type, uploadedAt: new Date().toISOString(), data: reader.result };
+          documents[docId] = { name: file.name, type: file.type, status: 'Submitted', uploadedAt: new Date().toISOString(), data: reader.result };
           localStorage.setItem(input.dataset.documentKey, JSON.stringify(documents));
           showToast('Saved on this device only. The admin will not receive it until you upload while connected.', 'warning');
           studentDashboard();
@@ -2186,12 +2200,31 @@ export const bind = () => {
       if (badge) {
         badge.textContent = selectedWorkspace === 'renewal'
           ? `${renewalCount} Documents pending`
-          : `${applicationCount} Awaiting review`;
+          : `${applicationCount + renewalCount} Awaiting review`;
       }
       const badgePill = document.querySelector('.application-count-pill');
-      badgePill?.classList.toggle('status-pill-pending', selectedWorkspace === 'renewal' ? renewalCount > 0 : applicationCount > 0);
-      badgePill?.classList.toggle('status-pill-done', selectedWorkspace === 'renewal' ? renewalCount === 0 : applicationCount === 0);
+      badgePill?.classList.toggle('status-pill-pending', selectedWorkspace === 'renewal' ? renewalCount > 0 : (applicationCount + renewalCount) > 0);
+      badgePill?.classList.toggle('status-pill-done', selectedWorkspace === 'renewal' ? renewalCount === 0 : (applicationCount + renewalCount) === 0);
     };
+  });
+
+  document.querySelectorAll('[data-open-student-renewal-docs]').forEach(button => {
+    button.onclick = () => {
+      const targetEmail = (button.dataset.openStudentRenewalDocs || '').toLowerCase();
+      document.querySelector('[data-application-workspace="renewal"]')?.click();
+      document.querySelectorAll('[data-renewal-review-row]').forEach(row => {
+        const rowEmail = (row.dataset.studentEmail || '').toLowerCase();
+        row.hidden = Boolean(targetEmail && rowEmail !== targetEmail);
+      });
+      document.querySelector('[data-reset-renewal-student]')?.toggleAttribute('hidden', !targetEmail);
+    };
+  });
+
+  document.querySelector('[data-reset-renewal-student]')?.addEventListener('click', () => {
+    document.querySelectorAll('[data-renewal-review-row]').forEach(row => {
+      row.hidden = false;
+    });
+    document.querySelector('[data-reset-renewal-student]')?.setAttribute('hidden', '');
   });
 
   const appSearch = document.querySelector('#application-search');
