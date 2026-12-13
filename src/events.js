@@ -935,12 +935,28 @@ export const bind = () => {
           try {
             await withLoading(confirmBtn, async () => {
               const category = selectedCategory();
-              importResult = await importScholarsApi(parsedScholars, category, getSelectedAcademicTerm(), {
+              const activeTerm = getSelectedAcademicTerm();
+              importResult = await importScholarsApi(parsedScholars, category, activeTerm, {
                 onProgress: (done, total) => {
                   if (confirmText) confirmText.textContent = `Importing ${done} / ${total}...`;
                 }
               });
-              if (importResult.accounts?.length) saveAccounts([...getAccounts(), ...importResult.accounts]);
+              if (importResult.accounts?.length) {
+                saveAccounts([...getAccounts(), ...importResult.accounts]);
+                saveTermAccounts(
+                  importResult.accounts.map(account => ({
+                    account,
+                    patch: {
+                      scholarType: account.scholarType || (category === 'old' ? 'Old scholar' : 'New scholar'),
+                      scholarStatus: account.scholarStatus || (category === 'inactive' ? 'Non-active' : category === 'old' ? 'Old scholar' : 'Active'),
+                      isNewThisTerm: category === 'new',
+                      importCategory: category,
+                      requirementsStatus: 'Complete'
+                    }
+                  })),
+                  activeTerm?.key
+                );
+              }
             }, 'Importing...');
             closeModal();
             showToast(`Imported ${importResult.count} records. ${importResult.destination || excelImportDestinationLabel(importResult.category)}.`, 'success');
@@ -2767,19 +2783,18 @@ export const bind = () => {
   document.querySelector('[data-start-next-term]')?.addEventListener('click', () => {
     const currentTerm = getSelectedAcademicTerm();
     if (!currentTerm) return showToast('Select an academic term first.', 'error');
-    const startsNewAcademicYear = currentTerm.semester === 'Second Semester';
     openConfirmModal({
       title: 'Start the Next Semester',
-      message: `Create the next term after ${academicTermLabel(currentTerm)}?`,
-      details: `The current roster will be copied into the next term. ${startsNewAcademicYear ? '1st to 3rd Year scholars will advance one year level.' : 'Year levels will stay the same for the second semester.'} 4th Year scholars remain 4th Year until graduation is confirmed. Previous semester records will be kept.`,
-      confirmText: 'Create Next Semester',
+      message: `Start the next semester after ${academicTermLabel(currentTerm)}?`,
+      details: `All scholar counts (Total, Old, Active, New, and Inactive) will reset to 0 for the new semester so you can import new records. ${academicTermLabel(currentTerm)} history stays saved in the semester selector, and Pending Review remains live.`,
+      confirmText: 'Start Next Semester',
       type: 'primary',
       onConfirm: () => {
         const result = createNextAcademicTerm();
         if (result.error) return showToast(result.error, 'error');
         showToast(result.alreadyExists
           ? `${academicTermLabel(result.term)} already exists; opened it.`
-          : `${academicTermLabel(result.term)} created from the previous roster.`, 'success');
+          : `${academicTermLabel(result.term)} started with a fresh 0-scholar roster.`, 'success');
         adminDashboard();
       }
     });

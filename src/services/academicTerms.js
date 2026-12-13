@@ -98,12 +98,13 @@ export const setSelectedAcademicTermKey = key => {
 const findTerm = key => getAcademicTerms().find(term => term.key === (key || getSelectedAcademicTermKey()));
 
 export const getTermRoster = (accounts = getAccounts(), key = getSelectedAcademicTermKey()) => {
-  const term = findTerm(key);
+  const terms = getAcademicTerms();
+  const term = terms.find(item => item.key === (key || getSelectedAcademicTermKey()));
   if (!term) return [];
   const roster = new Map(term.records.map(record => [String(record.studentId || record.email).toLowerCase(), record]));
 
   // New or updated accounts belong to the latest active term; historical terms remain unchanged.
-  const latestTerm = getAcademicTerms().at(-1);
+  const latestTerm = terms.at(-1);
   if (term.key === latestTerm?.key) {
     const accountById = new Map(accounts.map(account => [accountKey(account), account]));
     const additions = [];
@@ -140,19 +141,26 @@ export const getTermRoster = (accounts = getAccounts(), key = getSelectedAcademi
       }
     }
 
+    const termCreatedMs = term.createdAt ? new Date(term.createdAt).getTime() : 0;
+    const isFreshSemester = Boolean(term.freshStart);
     accounts.filter(isScholar).forEach(account => {
       const id = accountKey(account);
-      if (!roster.has(id)) {
-        const snapshot = snapshotOf(account);
-        roster.set(id, snapshot);
-        additions.push(snapshot);
-        dirty = true;
+      if (roster.has(id)) return;
+      if (isFreshSemester) {
+        const accountCreatedMs = new Date(account.importedAt || account.registeredAt || 0).getTime();
+        if (!termCreatedMs || Number.isNaN(accountCreatedMs) || accountCreatedMs < termCreatedMs) {
+          return;
+        }
       }
+      const snapshot = snapshotOf(account);
+      roster.set(id, snapshot);
+      additions.push(snapshot);
+      dirty = true;
     });
 
     if (dirty || roster.size !== term.records.length) {
       term.records = [...roster.values()];
-      writeStore(getAcademicTerms().map(item => item.key === term.key ? term : item));
+      writeStore(terms.map(item => item.key === term.key ? term : item));
     }
     if (additions.length) {
       syncCloudRecords(additions
@@ -279,60 +287,23 @@ export const createNextAcademicTerm = () => {
     return { term: existing, alreadyExists: true };
   }
 
+  // Ensure the completed semester's records are preserved in cloud storage before starting fresh.
+  if (source.records?.length) {
+    syncCloudRecords(source.records
+      .filter(item => isPersistedStudentId(item.studentId))
+      .map(item => toCloudRecord(source, item)));
+  }
+
   const record = {
     ...next,
     key,
+    freshStart: true,
     createdAt: new Date().toISOString(),
-    records: source.records.map(item => ({
-      ...item,
-      isNewThisTerm: false,
-      // Only scholars continuing into the next academic year advance. Inactive
-      // records remain at their last attended year, and graduates stay graduated.
-      yearLevel: source.semester === 'Second Semester' && item.scholarStatus === 'Active'
-        ? promoteYear(item.yearLevel)
-        : item.yearLevel
-    }))
+    records: []
   };
   terms.push(record);
   writeStore(terms);
   localStorage.setItem(SELECTED_TERM_KEY, key);
-  if (advancesCurrentRoster) {
-    const snapshotsById = new Map(record.records.map(item => [String(item.studentId || item.email).toLowerCase(), item]));
-    saveAccounts(getAccounts().map(account => {
-      const snapshot = snapshotsById.get(accountKey(account));
-      return snapshot ? {
-        ...account,
-        school: snapshot.school,
-        yearLevel: snapshot.yearLevel,
-        year: snapshot.yearLevel,
-        course: snapshot.course,
-        scholarType: snapshot.scholarType,
-        scholarStatus: snapshot.scholarStatus,
-        requirementsStatus: snapshot.requirementsStatus,
-        graduatedAt: snapshot.graduatedAt
-      } : account;
-    }));
-    if (supabase) {
-      supabase.rpc('rpc_advance_academic_term', {
-        p_source_year: source.academicYear,
-        p_source_sem: source.semester,
-        p_target_year: record.academicYear,
-        p_target_sem: record.semester
-      }).then(({ error }) => {
-        if (error) {
-          console.warn('Atomic term advance RPC fell back to batch sync:', error.message);
-          syncCloudRecords(record.records
-            .filter(item => isPersistedStudentId(item.studentId))
-            .map(item => toCloudRecord(record, item)));
-        }
-      });
-    }
-  }
-  if (!supabase || !advancesCurrentRoster) {
-    syncCloudRecords(record.records
-      .filter(item => isPersistedStudentId(item.studentId))
-      .map(item => toCloudRecord(record, item)));
-  }
   return { term: record, alreadyExists: false };
 };
 
