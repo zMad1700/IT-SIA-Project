@@ -205,18 +205,32 @@ const syncCloudRecords = records => {
   });
 };
 
-export const saveTermAccount = (account, patch, key = getSelectedAcademicTermKey()) => {
+export const saveTermAccount = (account, patch, key = getSelectedAcademicTermKey()) =>
+  saveTermAccounts([{ account, patch }], key);
+
+export const saveTermAccounts = (entries = [], key = getSelectedAcademicTermKey()) => {
+  if (!entries.length) return false;
   const terms = getAcademicTerms();
   const term = terms.find(item => item.key === key);
   if (!term) return false;
-  const id = accountKey(account);
-  const current = term.records.find(record => String(record.studentId || record.email).toLowerCase() === id) || snapshotOf(account);
-  const updated = { ...current, ...patch, studentId: account.id || current.studentId, email: account.email };
-  term.records = [...term.records.filter(record => String(record.studentId || record.email).toLowerCase() !== id), updated];
+
+  const byId = new Map(term.records.map(record => [String(record.studentId || record.email).toLowerCase(), record]));
+  const cloudUpdates = [];
+
+  entries.forEach(({ account, patch }) => {
+    if (!account) return;
+    const id = accountKey(account);
+    const current = byId.get(id) || snapshotOf(account);
+    const updated = { ...current, ...patch, studentId: account.id || current.studentId, email: account.email };
+    byId.set(id, updated);
+    if (isPersistedStudentId(updated.studentId)) {
+      cloudUpdates.push(toCloudRecord(term, updated));
+    }
+  });
+
+  term.records = [...byId.values()];
   writeStore(terms);
-  if (isPersistedStudentId(updated.studentId)) {
-    syncCloudRecords([toCloudRecord(term, updated)]);
-  }
+  if (cloudUpdates.length) syncCloudRecords(cloudUpdates);
   return true;
 };
 

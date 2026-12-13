@@ -11298,16 +11298,19 @@ body.dark .auth-brand-badge .brand-title span {
   display: none !important;
 }
 
+body.dark .empty-state-card,
 body.dark .application-workspace-panel .empty-state-card {
   color: #dbe6f5;
   background: #1d2b40;
   border-color: #34465e;
 }
 
+body.dark .empty-state-title,
 body.dark .application-workspace-panel .empty-state-title {
   color: #eef4fc;
 }
 
+body.dark .empty-state-desc,
 body.dark .application-workspace-panel .empty-state-desc {
   color: #b6c5d9;
 }

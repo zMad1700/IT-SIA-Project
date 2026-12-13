@@ -56,7 +56,7 @@ export const excelImportModalMarkup = () => `
       </div>
 
       <!-- Live File Preview Container (revealed on file selection) -->
-      <div class="excel-preview-container" id="excel-preview-container" style="display: none;">
+      <div class="excel-preview-container" id="excel-preview-container" hidden>
         <div class="preview-header-bar">
           <div class="preview-file-info">
             <div class="file-icon-badge">${icon('file-check', 16)}</div>

@@ -135,6 +135,8 @@ export const adminDetail = type => {
             <label class="roster-select-all"><input id="roster-select-all" type="checkbox"> Select visible</label>
             ${type !== 'scholarships' ? '<button class="secondary-pill-btn" type="button" data-bulk-requirements="Complete">Mark requirements complete</button>' : ''}
             <button class="secondary-pill-btn" type="button" data-bulk-status="Active">Mark active</button>
+            ${type !== 'scholarships' ? '<button class="secondary-pill-btn" type="button" data-bulk-status="Old scholar">Mark old scholar</button>' : ''}
+            ${type !== 'inactive' ? '<button class="secondary-pill-btn" type="button" data-bulk-status="Non-active">Mark inactive</button>' : ''}
           </div>
           <div class="modern-data-table-wrap">
             <div class="table-head-row student-record-head">
@@ -182,9 +184,9 @@ export const adminDetail = type => {
                             <button class="secondary-pill-btn excel-reject-btn" type="button" data-reject-excel-scholar="${escapeHtml(row[8])}">Reject</button>
                           </div>` : `<div class="status-actions-cell">
                             <select class="record-select status-select ${row[7] === 'Active' ? 'active' : row[7] === 'Old scholar' ? 'old-scholar' : 'non-active'}">
-                              <option ${row[7] === 'Active' ? 'selected' : ''}>Active</option>
-                              <option ${row[7] === 'Old scholar' ? 'selected' : ''}>Old scholar</option>
-                              <option ${row[7] === 'Non-active' ? 'selected' : ''}>Non-active</option>
+                              <option value="Active" ${row[7] === 'Active' ? 'selected' : ''}>Active</option>
+                              <option value="Old scholar" ${row[7] === 'Old scholar' ? 'selected' : ''}>Old scholar</option>
+                              <option value="Non-active" ${row[7] === 'Non-active' ? 'selected' : ''}>Inactive</option>
                             </select>
                             <button class="delete-row modern-icon-btn" title="Mark inactive for this semester" aria-label="Mark ${escapeHtml(row[0])} inactive for this semester">
                               ${icon('user-x', 15)}

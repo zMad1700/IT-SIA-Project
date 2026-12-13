@@ -7,7 +7,7 @@ import { excelImportDestinationLabel } from '../utils/excelImportStage.js';
 export const normalizeYearLevel = val => {
   if (!val) return '1st Year';
   const str = String(val).trim().toUpperCase();
-  if (str.startsWith('1') || str.includes('FIRST')) return '1st Year';
+  if (str.startsWith('1') || str.includes('1ST') || str.includes('FIRST')) return '1st Year';
   if (str.startsWith('2') || str.includes('SECOND') || str.includes('2ND')) return '2nd Year';
   if (str.startsWith('3') || str.includes('THIRD') || str.includes('3RD')) return '3rd Year';
   if (str.startsWith('4') || str.includes('FOURTH') || str.includes('4TH')) return '4th Year';
@@ -181,7 +181,7 @@ export const parseExcelFile = async fileInput => {
  * @param {any[]} scholars
  * @returns {Promise<{ success: boolean, count: number }>}
  */
-export const importScholarsApi = async (scholars, category = 'new', term = {}) => {
+export const importScholarsApi = async (scholars, category = 'new', term = {}, { onProgress } = {}) => {
   if (!scholars || !scholars.length) {
     throw new Error('No valid scholar records to import.');
   }
@@ -229,7 +229,9 @@ export const importScholarsApi = async (scholars, category = 'new', term = {}) =
   }));
   const academicYear = term.academicYear || '';
   const semester = term.semester || '';
-  let result;
+  const importedAccounts = [];
+  let availableAt = '';
+
   if (isMysqlBackend) {
     const { data, error } = await supabase.rpc('rpc_import_scholar_rows', {
       p_rows: rows,
@@ -238,25 +240,32 @@ export const importScholarsApi = async (scholars, category = 'new', term = {}) =
       p_semester: semester
     });
     if (error) throw new Error(`Could not save the Excel import to MySQL: ${error.message}`);
-    result = data;
+    importedAccounts.push(...(data?.accounts || []).map(toScholarAccount));
+    availableAt = data?.available_at || '';
+    onProgress?.(importedAccounts.length, rows.length);
   } else {
-    const { data, error } = await supabase.functions.invoke('excel-import', {
-      body: { action: 'import', rows, category, academicYear, semester }
-    });
-    if (error) {
-      let detail = '';
-      try {
-        const payload = await error?.context?.json?.();
-        if (payload?.error) detail = payload.error;
-      } catch {}
-      throw new Error(`Could not save the Excel import to Supabase: ${detail || error.message}`);
+    const batchSize = 20;
+    for (let offset = 0; offset < rows.length; offset += batchSize) {
+      const chunk = rows.slice(offset, offset + batchSize);
+      const { data, error } = await supabase.functions.invoke('excel-import', {
+        body: { action: 'import', rows: chunk, category, academicYear, semester }
+      });
+      if (error) {
+        let detail = '';
+        try {
+          const payload = await error?.context?.json?.();
+          if (payload?.error) detail = payload.error;
+        } catch {}
+        throw new Error(`Could not save batch ${Math.floor(offset / batchSize) + 1} to Supabase: ${detail || error.message}`);
+      }
+      if (data?.error) throw new Error(data.error);
+      if (data?.available_at) availableAt = data.available_at;
+      importedAccounts.push(...(data?.accounts || []).map(toScholarAccount));
+      onProgress?.(Math.min(offset + chunk.length, rows.length), rows.length);
     }
-    if (data?.error) throw new Error(data.error);
-    result = data;
   }
-  const accounts = (result?.accounts || []).map(toScholarAccount);
-  if (accounts.length !== rows.length) throw new Error('The database did not confirm every imported student row.');
-  return { success: true, count: accounts.length, accounts, category, availableAt: result.available_at || '', destination: excelImportDestinationLabel(category) };
+  if (importedAccounts.length !== rows.length) throw new Error('The database did not confirm every imported student row.');
+  return { success: true, count: importedAccounts.length, accounts: importedAccounts, category, availableAt, destination: excelImportDestinationLabel(category) };
 };
 
 const toScholarAccount = row => ({

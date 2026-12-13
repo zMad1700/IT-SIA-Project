@@ -7,6 +7,7 @@ import { supabase, cloudReady, checkSupabaseAuthHealth, isMysqlBackend } from '.
 import {
   getTermRoster,
   saveTermAccount,
+  saveTermAccounts,
   removeTermAccount,
   setSelectedAcademicTermKey,
   getSelectedAcademicTerm,
@@ -934,7 +935,11 @@ export const bind = () => {
           try {
             await withLoading(confirmBtn, async () => {
               const category = selectedCategory();
-              importResult = await importScholarsApi(parsedScholars, category, getSelectedAcademicTerm());
+              importResult = await importScholarsApi(parsedScholars, category, getSelectedAcademicTerm(), {
+                onProgress: (done, total) => {
+                  if (confirmText) confirmText.textContent = `Importing ${done} / ${total}...`;
+                }
+              });
               if (importResult.accounts?.length) saveAccounts([...getAccounts(), ...importResult.accounts]);
             }, 'Importing...');
             closeModal();
@@ -1079,37 +1084,88 @@ export const bind = () => {
     .map(input => input.closest('.student-record-row')?.dataset.accountEmail)
     .filter(Boolean);
 
+  const buildRosterTransition = (changes, currentAccount = null) => {
+    const hasImportedCategory = Boolean(currentAccount?.importCategory || currentAccount?.import_category);
+    const cloudPatch = { ...changes };
+    const localPatch = {
+      ...(changes.requirements_status ? { requirementsStatus: changes.requirements_status } : {}),
+      ...(changes.scholar_status ? { scholarStatus: changes.scholar_status } : {})
+    };
+
+    if (changes.scholar_status === 'Old scholar') {
+      cloudPatch.year_level = 'Graduated';
+      cloudPatch.requirements_status = 'Complete';
+      cloudPatch.scholar_type = 'Old scholar';
+      localPatch.yearLevel = 'Graduated';
+      localPatch.year = 'Graduated';
+      localPatch.scholarType = 'Old scholar';
+      localPatch.isNewThisTerm = false;
+      localPatch.requirementsStatus = 'Complete';
+      if (hasImportedCategory) {
+        cloudPatch.import_category = 'old';
+        localPatch.importCategory = 'old';
+      }
+    } else if (changes.scholar_status === 'Active') {
+      localPatch.isNewThisTerm = false;
+      if (hasImportedCategory) {
+        cloudPatch.import_category = 'active';
+        localPatch.importCategory = 'active';
+      }
+    } else if (changes.scholar_status === 'Non-active') {
+      localPatch.isNewThisTerm = false;
+      if (hasImportedCategory) {
+        cloudPatch.import_category = 'inactive';
+        localPatch.importCategory = 'inactive';
+      }
+    }
+    return { cloudPatch, localPatch };
+  };
+
   const applyBulkRosterChange = async changes => {
     const emails = selectedRosterEmails();
     if (!emails.length) return showToast('Select at least one scholar first.', 'warning');
-    const selectedAccounts = getTermRoster().filter(account => emails.includes(account.email));
+    const emailSet = new Set(emails);
+    const selectedAccounts = getTermRoster().filter(account => emailSet.has(account.email));
     const updateCurrentProfile = isLatestAcademicTerm();
-    const cloudChanges = { ...changes };
-    if (changes.scholar_status === 'Old scholar') {
-      cloudChanges.year_level = 'Graduated';
-      cloudChanges.requirements_status = 'Complete';
-      cloudChanges.scholar_type = 'Old scholar';
-    }
+
     if (cloudReady() && updateCurrentProfile) {
-      const results = await Promise.all(selectedAccounts.filter(account => account.id && !String(account.id).startsWith('demo-')).map(account =>
-        supabase.from('profiles').update(cloudChanges).eq('id', account.id)
-      ));
-      const failed = results.find(result => result.error);
-      if (failed?.error) return showToast(`Could not update selected scholars: ${failed.error.message}`, 'error');
+      const idsWithImportCategory = selectedAccounts
+        .filter(account => account.id && !String(account.id).startsWith('demo-') && (account.importCategory || account.import_category))
+        .map(account => account.id);
+      const idsWithoutImportCategory = selectedAccounts
+        .filter(account => account.id && !String(account.id).startsWith('demo-') && !(account.importCategory || account.import_category))
+        .map(account => account.id);
+
+      const updateIdChunks = async (ids, patch) => {
+        for (let offset = 0; offset < ids.length; offset += 50) {
+          const chunk = ids.slice(offset, offset + 50);
+          const { error } = await supabase.from('profiles').update(patch).in('id', chunk);
+          if (error) return error;
+        }
+        return null;
+      };
+
+      if (idsWithImportCategory.length) {
+        const { cloudPatch } = buildRosterTransition(changes, { importCategory: 'new' });
+        const err = await updateIdChunks(idsWithImportCategory, cloudPatch);
+        if (err) return showToast(`Could not update selected scholars: ${err.message}`, 'error');
+      }
+      if (idsWithoutImportCategory.length) {
+        const { cloudPatch } = buildRosterTransition(changes, null);
+        const err = await updateIdChunks(idsWithoutImportCategory, cloudPatch);
+        if (err) return showToast(`Could not update selected scholars: ${err.message}`, 'error');
+      }
     }
-    selectedAccounts.forEach(account => saveTermAccount(account, {
-      ...(changes.requirements_status ? { requirementsStatus: changes.requirements_status } : {}),
-      ...(changes.scholar_status ? { scholarStatus: changes.scholar_status } : {}),
-      ...(changes.scholar_status === 'Old scholar' ? { yearLevel: 'Graduated', year: 'Graduated', scholarType: 'Old scholar', isNewThisTerm: false, requirementsStatus: 'Complete' } : {})
-    }));
+
+    saveTermAccounts(
+      selectedAccounts.map(account => ({
+        account,
+        patch: buildRosterTransition(changes, account).localPatch
+      }))
+    );
     if (updateCurrentProfile) {
-      saveAccounts(getAccounts().map(account => emails.includes(account.email)
-        ? {
-            ...account,
-            ...(changes.requirements_status ? { requirementsStatus: changes.requirements_status } : {}),
-            ...(changes.scholar_status ? { scholarStatus: changes.scholar_status } : {}),
-            ...(changes.scholar_status === 'Old scholar' ? { yearLevel: 'Graduated', year: 'Graduated', scholarType: 'Old scholar', isNewThisTerm: false, requirementsStatus: 'Complete' } : {})
-          }
+      saveAccounts(getAccounts().map(account => emailSet.has(account.email)
+        ? { ...account, ...buildRosterTransition(changes, account).localPatch }
         : account));
     }
     const type = document.querySelector('#roster-bulk-actions')?.dataset.rosterType || 'scholarships';
@@ -3009,15 +3065,38 @@ export const bind = () => {
       const account = getTermRoster().find(item => item.email === email);
       const updateCurrentProfile = isLatestAcademicTerm();
       const selectedStatus = row.querySelector('.status-select')?.value || 'Active';
+      const selectedRequirements = row.querySelector('.requirement-select')?.value || 'Complete';
+      const hasImportedCategory = Boolean(account?.importCategory || account?.import_category);
+      const nextImportCategory = selectedStatus === 'Old scholar'
+        ? 'old'
+        : selectedStatus === 'Non-active'
+          ? 'inactive'
+          : 'active';
       const recordPatch = {
-        requirementsStatus: row.querySelector('.requirement-select')?.value || 'Complete',
+        requirementsStatus: selectedRequirements,
         scholarStatus: selectedStatus,
-        ...(selectedStatus === 'Old scholar' ? { yearLevel: 'Graduated', year: 'Graduated', scholarType: 'Old scholar', isNewThisTerm: false, requirementsStatus: 'Complete' } : {})
+        ...(select.classList.contains('status-select')
+          ? {
+              isNewThisTerm: false,
+              ...(hasImportedCategory ? { importCategory: nextImportCategory } : {})
+            }
+          : {}),
+        ...(selectedStatus === 'Old scholar'
+          ? {
+              yearLevel: 'Graduated',
+              year: 'Graduated',
+              scholarType: 'Old scholar',
+              isNewThisTerm: false,
+              requirementsStatus: 'Complete',
+              ...(hasImportedCategory ? { importCategory: 'old' } : {})
+            }
+          : {})
       };
       if (cloudReady() && updateCurrentProfile && account?.id && !String(account.id).startsWith('demo-')) {
         const { error } = await supabase.from('profiles').update({
             requirements_status: recordPatch.requirementsStatus,
             scholar_status: recordPatch.scholarStatus,
+            ...(recordPatch.importCategory ? { import_category: recordPatch.importCategory } : {}),
             ...(selectedStatus === 'Old scholar' ? { year_level: 'Graduated', scholar_type: 'Old scholar' } : {})
           })
           .eq('id', account.id);
@@ -3273,14 +3352,26 @@ export const bind = () => {
         onConfirm: async () => {
           const account = getTermRoster().find(item => item.email === email);
           if (!account) return showToast('Scholar record was not found in this semester.', 'error');
+          const hasImportedCategory = Boolean(account.importCategory || account.import_category);
           if (isLatestAcademicTerm()) {
             if (cloudReady() && account.id && !String(account.id).startsWith('demo-')) {
-              const { error } = await supabase.from('profiles').update({ scholar_status: 'Non-active' }).eq('id', account.id);
+              const { error } = await supabase.from('profiles').update({
+                scholar_status: 'Non-active',
+                ...(hasImportedCategory ? { import_category: 'inactive' } : {})
+              }).eq('id', account.id);
               if (error) return showToast(`Could not deactivate scholar: ${error.message}`, 'error');
             }
-            saveAccounts(getAccounts().map(item => item.email === email ? { ...item, scholarStatus: 'Non-active' } : item));
+            saveAccounts(getAccounts().map(item => item.email === email ? {
+              ...item,
+              scholarStatus: 'Non-active',
+              ...(hasImportedCategory ? { importCategory: 'inactive' } : {})
+            } : item));
           }
-          saveTermAccount(account, { scholarStatus: 'Non-active' });
+          saveTermAccount(account, {
+            scholarStatus: 'Non-active',
+            isNewThisTerm: false,
+            ...(hasImportedCategory ? { importCategory: 'inactive' } : {})
+          });
           showToast(`${scholarName} marked inactive for this semester.`, 'success');
           const rosterType = document.querySelector('#roster-bulk-actions')?.dataset.rosterType || 'scholars';
           adminDetail(rosterType);

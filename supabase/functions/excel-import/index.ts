@@ -34,7 +34,7 @@ const getCorsHeaders = (req: Request) => {
 const normalizeYear = (val: any): string => {
   if (!val) return '1st Year';
   const str = String(val).trim().toUpperCase();
-  if (str.startsWith('1') || str.includes('FIRST')) return '1st Year';
+  if (str.startsWith('1') || str.includes('1ST') || str.includes('FIRST')) return '1st Year';
   if (str.startsWith('2') || str.includes('SECOND')) return '2nd Year';
   if (str.startsWith('3') || str.includes('THIRD')) return '3rd Year';
   if (str.startsWith('4') || str.includes('FOURTH')) return '4th Year';
@@ -120,7 +120,6 @@ serve(async (req: any) => {
       const scholarType = category === "old" ? "Old scholar" : "New scholar";
       const scholarStatus = category === "inactive" ? "Non-active" : category === "old" ? "Old scholar" : "Active";
       const importedAt = new Date().toISOString();
-      const savedAccounts: any[] = [];
 
       for (const row of rows) {
         const email = String(row?.email || "").trim().toLowerCase();
@@ -136,9 +135,16 @@ serve(async (req: any) => {
         if (graduatedAt && !/^\d{4}-\d{2}-\d{2}$/.test(graduatedAt)) {
           return new Response(JSON.stringify({ error: "Graduation dates must use YYYY-MM-DD format." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
+      }
+
+      const importSingleRow = async (row: any) => {
+        const email = String(row?.email || "").trim().toLowerCase();
+        const name = String(row?.name || "").trim();
+        const school = String(row?.school || "").trim();
+        const graduatedAt = String(row?.graduated_at || "").trim();
         const { data: existingProfile } = await adminClient.from("profiles").select("id").eq("email", email).maybeSingle();
         if (existingProfile?.id) {
-          return new Response(JSON.stringify({ error: `Email ${email} already exists in the account roster.` }), { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          throw new Error(`Email ${email} already exists in the account roster.`);
         }
 
         const yearLevel = category === "old" ? "Graduated" : String(row?.year_level || "").trim() || "1st Year";
@@ -205,7 +211,14 @@ serve(async (req: any) => {
           }, { onConflict: "student_id,academic_year,semester" });
         if (termError) throw new Error(termError.message);
 
-        savedAccounts.push(updatedProfile);
+        return updatedProfile;
+      };
+
+      const savedAccounts: any[] = [];
+      for (let offset = 0; offset < rows.length; offset += 5) {
+        const chunk = rows.slice(offset, offset + 5);
+        const batchResults = await Promise.all(chunk.map(importSingleRow));
+        savedAccounts.push(...batchResults);
       }
 
       return new Response(JSON.stringify({
