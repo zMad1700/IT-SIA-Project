@@ -72,7 +72,7 @@ export const loginForm = () => `<form class="modern-auth-form" id="login-form">
   </p>`}
 </form>`;
 
-export const registerForm = () => `<form class="modern-auth-form register-form-wide" id="register-form">
+export const registerForm = () => `<form class="modern-auth-form register-form-wide" id="register-form" novalidate>
   ${authMessage}
   <button class="pill-back-btn" type="button" data-view="login">
     ${icon('arrow-left', 14)} <span>Back to sign in</span>

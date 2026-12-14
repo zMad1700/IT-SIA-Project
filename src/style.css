@@ -2611,13 +2611,19 @@ body.dark .scholarship-choice.non-scholar-choice.selected .scholarship-choice-do
 
 .modern-show-pass {
   position: absolute;
+  top: 50%;
   right: 10px;
+  transform: translateY(-50%);
   display: grid;
   place-items: center;
   padding: 4px;
   color: var(--muted);
   background: none;
   border-radius: 6px;
+}
+
+.password-wrap .pill-input {
+  padding-right: 40px;
 }
 
 .field-label-row {

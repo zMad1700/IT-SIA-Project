@@ -86,7 +86,11 @@ import { adminHelpRequestsPage } from './views/admin/helpRequests.js';
 import { notificationsPage } from './views/notifications.js';
 import { navigateTo, getCurrentRoute, renderRoute } from './router.js';
 import { initRealtimeSync, broadcastLocalEvent } from './services/realtime.js';
-import './events/globalDelegators.js';
+import {
+  collectRegistrationIssues,
+  registrationIssueLabels,
+  showRegistrationFeedback
+} from './events/globalDelegators.js';
 
 const refreshAdminAnnouncementView = () => {
   if (['announcements', 'scholarships'].includes(getCurrentRoute())) adminAnnouncementsPage();
@@ -3239,12 +3243,36 @@ export const bind = () => {
   scholarshipStatusChoices.forEach(choice => choice.addEventListener('change', syncScholarshipFields));
   syncScholarshipFields();
 
+  const getSignUpErrorMessage = error => {
+    const message = String(error?.message || '').trim();
+    const lower = message.toLowerCase();
+    if (/rate limit|over_email_send_rate_limit|too many requests/.test(lower)) {
+      return 'Supabase reached its hourly signup email limit. Disable "Confirm email" in Supabase Auth settings (or wait before retrying) so accounts can register anytime.';
+    }
+    if (/already registered|already exists|duplicate/.test(lower)) {
+      return 'This email address is already registered. Please sign in or use Forgot password.';
+    }
+    if (/failed to fetch|networkerror|network request failed/.test(lower)) {
+      return isMysqlBackend
+        ? 'Could not reach the local PHP API (127.0.0.1:8001). Start the local PHP server and MySQL first.'
+        : 'Unable to connect to Supabase. Check your internet connection and Supabase settings.';
+    }
+    return message || 'Could not create the account. Please try again.';
+  };
+
   document.querySelector('#register-form')?.addEventListener('submit', async event => {
     event.preventDefault();
+    const submitBtn = event.target.querySelector('button[type="submit"]');
+    const reportRegistrationError = msg => {
+      showRegistrationFeedback(msg, 'warning');
+      showToast(msg, 'error');
+      document.querySelector('#registration-review-feedback')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+
     const issues = collectRegistrationIssues();
     if (issues.length) {
       const names = [...new Set(issues.map(issue => registrationIssueLabels[issue.field]))].join(', ');
-      showRegistrationFeedback(`Please review these fields: ${names}. Use “Review form with AI” for help.`, 'warning');
+      reportRegistrationError(`Please complete/fix these fields: ${names}. Use “Review form with AI” for details.`);
       return;
     }
     const contact = document.querySelector('#register-contact').value.trim();
@@ -3253,7 +3281,7 @@ export const bind = () => {
 
     const rawPassword = document.querySelector('#register-password').value;
     if (isMysqlBackend && rawPassword.length < 8) {
-      return showRegistrationFeedback('Use a password with at least 8 characters for the local MySQL account.', 'warning');
+      return reportRegistrationError('Use a password with at least 8 characters for the local MySQL account.');
     }
 
     const account = {
@@ -3281,62 +3309,59 @@ export const bind = () => {
       registeredAt: new Date().toISOString()
     };
 
-    if (supabase) {
-      try {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password: rawPassword,
-          options: { data: profileFields(account) }
-        });
-        if (error) return showRegistrationFeedback(error.message, 'warning');
-        if (data.user) {
-          broadcastLocalEvent('ACCOUNT_CREATED', {
-            ...account,
-            id: data.user.id,
-            addedByAdmin: false
+    await withLoading(submitBtn, async () => {
+      if (supabase) {
+        try {
+          const { data, error } = await supabase.auth.signUp({
+            email,
+            password: rawPassword,
+            options: { data: profileFields(account) }
           });
-        }
-        if (data.session && !isMysqlBackend) {
-          const { error: signOutError } = await supabase.auth.signOut();
-          if (signOutError) {
-            return showRegistrationFeedback('Account created, but automatic sign-in could not be cleared. Please sign out before continuing.', 'warning');
+          if (error) return reportRegistrationError(getSignUpErrorMessage(error));
+          if (data.user) {
+            broadcastLocalEvent('ACCOUNT_CREATED', {
+              ...account,
+              id: data.user.id,
+              addedByAdmin: false
+            });
           }
-        }
-        clearAuthMessage();
-        showAuthMessage(
-          isMysqlBackend || data.session
+          if (data.session && !isMysqlBackend) {
+            const { error: signOutError } = await supabase.auth.signOut();
+            if (signOutError) {
+              return reportRegistrationError('Account created, but automatic sign-in could not be cleared. Please sign out before continuing.');
+            }
+          }
+          clearAuthMessage();
+          const successText = isMysqlBackend || data.session
             ? 'Account created successfully. Please sign in to continue.'
-            : 'Account created. Please check your email and confirm your account before signing in.',
-          'success'
-        );
-        authView('login');
-        const loginEmailInput = document.querySelector('#login-email');
-        if (loginEmailInput) loginEmailInput.value = email;
-        return;
-      } catch (err) {
-        return showRegistrationFeedback(
-          err.message === 'Failed to fetch'
-            ? 'Unable to connect to Supabase. Please verify your internet connection or check your Supabase credentials in .env.'
-            : (err.message || 'An unexpected connection error occurred.'),
-          'warning'
-        );
+            : 'Account created! Check your email if confirmation is enabled, then sign in.';
+          showAuthMessage(successText, 'success');
+          showToast('Account created and synced!', 'success');
+          authView('login');
+          const loginEmailInput = document.querySelector('#login-email');
+          if (loginEmailInput) loginEmailInput.value = email;
+          return;
+        } catch (err) {
+          return reportRegistrationError(getSignUpErrorMessage(err));
+        }
       }
-    }
 
-    const accounts = getAccounts();
-    if (email === ADMIN.email || accounts.some(item => item.email === email)) {
-      return showRegistrationFeedback('This email already has an account. Please sign in instead.', 'warning');
-    }
+      const accounts = getAccounts();
+      if (email === ADMIN.email || accounts.some(item => item.email === email)) {
+        return reportRegistrationError('This email already has an account. Please sign in instead.');
+      }
 
-    account.password = await hashPassword(rawPassword);
-    accounts.push(account);
-    saveAccounts(accounts);
-    const { password: _pw, ...safeAccount } = account;
-    broadcastLocalEvent('ACCOUNT_CREATED', { ...safeAccount, addedByAdmin: false });
-    showAuthMessage('Account created successfully. Please sign in to continue.', 'success');
-    authView('login');
-    const loginEmailInput = document.querySelector('#login-email');
-    if (loginEmailInput) loginEmailInput.value = email;
+      account.password = await hashPassword(rawPassword);
+      accounts.push(account);
+      saveAccounts(accounts);
+      const { password: _pw, ...safeAccount } = account;
+      broadcastLocalEvent('ACCOUNT_CREATED', { ...safeAccount, addedByAdmin: false });
+      showAuthMessage('Account created successfully. Please sign in to continue.', 'success');
+      showToast('Account created!', 'success');
+      authView('login');
+      const loginEmailInput = document.querySelector('#login-email');
+      if (loginEmailInput) loginEmailInput.value = email;
+    }, 'Creating account...');
   });
 
   document.querySelector('#forgot-form')?.addEventListener('submit', async event => {

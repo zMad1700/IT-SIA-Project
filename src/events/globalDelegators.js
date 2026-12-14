@@ -19,7 +19,7 @@ const REGISTRATION_REQUIRED_FIELDS = [
   ['register-confirm-password', 'password_confirmation']
 ];
 
-const REGISTRATION_ISSUE_LABELS = {
+export const registrationIssueLabels = {
   last_name: 'Last name', first_name: 'First name', sex: 'Sex', scholarship_status: 'Scholarship status',
   scholar_type: 'Scholar type', birth_date: 'Birth date', contact_number: 'Contact number',
   purok: 'Purok / Street', barangay: 'Barangay', municipality: 'Municipality / City',
@@ -85,7 +85,7 @@ const ASSISTANT_FORMS = [
   }
 ];
 
-const collectRegistrationIssues = () => {
+export const collectRegistrationIssues = () => {
   const form = document.querySelector('#register-form');
   if (!form) return [];
   const issues = [];
@@ -112,7 +112,7 @@ const collectRegistrationIssues = () => {
   return issues;
 };
 
-const showRegistrationFeedback = (message, type = 'warning') => {
+export const showRegistrationFeedback = (message, type = 'warning') => {
   const feedback = document.querySelector('#registration-review-feedback');
   if (!feedback) return;
   feedback.hidden = false;
@@ -151,7 +151,7 @@ const reviewRegistrationForm = async button => {
     showRegistrationFeedback('The required fields pass the basic checks. Please review your details before creating the account.', 'success');
     return;
   }
-  const descriptions = issues.map(issue => `${REGISTRATION_ISSUE_LABELS[issue.field]}: ${issue.reason.replaceAll('_', ' ')}`).join('; ');
+  const descriptions = issues.map(issue => `${registrationIssueLabels[issue.field]}: ${issue.reason.replaceAll('_', ' ')}`).join('; ');
   button.disabled = true;
   button.querySelector('span').textContent = 'Reviewing fields...';
   try {
