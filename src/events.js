@@ -3337,7 +3337,7 @@ export const bind = () => {
     const issues = collectRegistrationIssues();
     if (issues.length) {
       const names = [...new Set(issues.map(issue => registrationIssueLabels[issue.field]))].join(', ');
-      reportRegistrationError(`Please complete/fix these fields: ${names}. Use “Review form with AI” for details.`);
+      reportRegistrationError(`Please complete or check these fields: ${names}.`);
       return;
     }
     const contact = document.querySelector('#register-contact').value.trim();

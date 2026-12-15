@@ -210,9 +210,6 @@ export const registerForm = () => `<form class="modern-auth-form register-form-w
   </label>
 
   <div class="registration-review-actions">
-    <button class="secondary-pill-btn full-width-btn" type="button" data-registration-review>
-      ${icon('scan-search', 15)} <span>Review form with AI</span>
-    </button>
     <div id="registration-review-feedback" class="registration-review-feedback" hidden aria-live="polite"></div>
   </div>
 

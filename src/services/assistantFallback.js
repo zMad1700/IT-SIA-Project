@@ -154,7 +154,7 @@ export const buildRegistrationFallbackReply = ({ question = '', issues = [] } = 
   if (isGreeting(q)) {
     return bisaya
       ? 'Kumusta! Andam ko motabang 24/7 sa imong ScholarHub registration. Pangutana lang bahin sa mga fields (sama sa Already scholar vs Not scholar, partner schools, password, o login).'
-      : 'Hi! I am here 24/7 to help with your ScholarHub registration. Ask me about any field (such as Already scholar vs Not scholar, partner schools, password rules, or signing in), or click "Review form with AI".';
+      : 'Hi! I am here 24/7 to help with your ScholarHub registration. Ask me about any field (such as Already scholar vs Not scholar, partner schools, password rules, or signing in).';
   }
 
   if (/scholar|status|type|already|not scholar|old|new/i.test(q)) {
