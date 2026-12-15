@@ -11681,6 +11681,42 @@ body.dark .table-delete-btn:hover {
   background: rgba(239, 68, 68, 0.22);
 }
 
+.auth-theme-toggle {
+  position: fixed;
+  top: 20px;
+  right: 22px;
+  z-index: 1300;
+  width: 42px;
+  height: 42px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #d7e0ea;
+  background: rgba(255, 255, 255, 0.92);
+  color: #334155;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(8px);
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.auth-theme-toggle:hover {
+  color: var(--primary);
+  border-color: #b7c8de;
+  transform: translateY(-1px);
+}
+
+body.dark .auth-theme-toggle {
+  background: rgba(30, 44, 68, 0.9);
+  border-color: rgba(148, 163, 184, 0.26);
+  color: #e2e8f0;
+  box-shadow: 0 8px 22px rgba(2, 6, 23, 0.32);
+}
+
+body.dark .auth-theme-toggle:hover {
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
 @media (max-width: 768px) {
   .dashboard-hero-header {
     align-items: stretch;

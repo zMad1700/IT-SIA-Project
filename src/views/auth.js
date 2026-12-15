@@ -320,6 +320,10 @@ export const authView = (mode = 'login') => {
   if (!app) return;
 
   app.innerHTML = `<main class="auth-shell-modern ${mode === 'login' ? 'auth-screen-login' : ''}">
+    <button class="round-action-btn theme-toggle auth-theme-toggle" type="button" aria-label="Toggle night or light mode" title="Switch night / light mode">
+      <span class="theme-icon-sun">${icon('sun', 17)}</span>
+      <span class="theme-icon-moon">${icon('moon', 17)}</span>
+    </button>
     ${mode === 'login' ? `<section class="auth-login-visual" aria-label="ScholarHub information">
       <div class="auth-visual-copy">
         <span class="auth-visual-eyebrow">YOUR SCHOLARSHIP JOURNEY</span>
