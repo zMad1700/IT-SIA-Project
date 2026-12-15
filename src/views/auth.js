@@ -57,7 +57,7 @@ export const loginForm = () => `<form class="modern-auth-form" id="login-form">
 
   <div class="login-options-row">
     <label class="modern-checkbox-label remember-me-label">
-      <input type="checkbox" id="login-remember-me" checked>
+      <input type="checkbox" id="login-remember-me">
       <span>Remember this device</span>
     </label>
   </div>

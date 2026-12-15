@@ -3180,7 +3180,7 @@ export const bind = () => {
     const btn = event.target.querySelector('button[type="submit"]');
     const loginId = document.querySelector('#login-email').value.trim().toLowerCase();
     const password = document.querySelector('#login-password').value;
-    const rememberMe = document.querySelector('#login-remember-me')?.checked ?? true;
+    const rememberMe = Boolean(document.querySelector('#login-remember-me')?.checked);
 
     const persistSession = userObj => {
       if (rememberMe) {
