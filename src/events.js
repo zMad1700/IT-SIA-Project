@@ -371,7 +371,10 @@ export const bind = () => {
   // CSV Roster and Directory Export
   document.querySelectorAll('[data-export-scholars]').forEach(btn => {
     btn.onclick = () => {
-      const scholars = getAccounts().filter(account => account.role === 'user' && ['Old scholar', 'New scholar'].includes(account.scholarType));
+      const detailAccounts = getAdminDetailAccounts();
+      const scholars = detailAccounts.length
+        ? detailAccounts
+        : getAccounts().filter(account => account.role === 'user' && ['Old scholar', 'New scholar'].includes(account.scholarType));
       if (!scholars.length) return showToast('No scholar records available to export.', 'warning');
 
       const headers = ['Last Name', 'First Name', 'Middle Name', 'School', 'Year Level', 'Course', 'Scholar Type', 'Scholar Status', 'Requirements Status', 'Email', 'Phone', 'Address'];
@@ -444,32 +447,41 @@ export const bind = () => {
   });
 
   // --- Excel Import & Export Handlers ---
+  const routeToDetail = {
+    scholars: 'scholars',
+    'active-scholars': 'scholarships',
+    'active-scholar-total': 'active',
+    'inactive-scholars': 'inactive',
+    'total-scholars': 'applicants',
+    applicants: 'applicants'
+  };
+
   document.querySelectorAll('[data-export-excel]').forEach(btn => {
     btn.onclick = async () => {
       try {
         const route = getCurrentRoute();
+        const detailType = routeToDetail[route];
         let targetAccounts = null;
         if (route === 'overview') {
           targetAccounts = getTermRoster();
-        } else if (route === 'scholars' || route === 'active-scholars') {
+        } else if (detailType) {
           targetAccounts = getAdminDetailAccounts();
         }
         await withLoading(btn, async () => {
           if (cloudReady()) {
             await loadCloudWorkspace(getCurrentUser());
-            if (route === 'scholars') {
-              adminDetail('scholars');
-              targetAccounts = getAdminDetailAccounts();
-            } else if (route === 'active-scholars') {
-              adminDetail('scholarships');
+            if (detailType) {
+              adminDetail(detailType);
               targetAccounts = getAdminDetailAccounts();
             } else if (route === 'overview') {
               targetAccounts = getTermRoster();
             }
           }
-          const count = (targetAccounts && targetAccounts.length)
-            ? targetAccounts.length
-            : getAccounts().filter(a => a.role === 'user').length;
+          const count = detailType
+            ? (targetAccounts?.length || 0)
+            : (targetAccounts && targetAccounts.length)
+              ? targetAccounts.length
+              : getAccounts().filter(a => a.role === 'user').length;
           if (count === 0) {
             showToast('No student scholar records found to export.', 'warning');
             return;
@@ -594,13 +606,13 @@ export const bind = () => {
           previewTableBody.innerHTML = previewSlice
             .map(
               s => `
-              <div class="excel-preview-row">
-                <span class="preview-name">${escapeHtml(s.lastName)}, ${escapeHtml(s.firstName)} ${s.middleName ? escapeHtml(s.middleName[0]) + '.' : ''}</span>
-                <span class="preview-school">${escapeHtml(s.school || '—')}</span>
-                <span class="preview-course">${escapeHtml(s.course || '—')}</span>
-                <span class="preview-type">${escapeHtml(categoryDetails[selectedCategory()]?.type || '')}</span>
-                <span class="preview-status">${escapeHtml(categoryDetails[selectedCategory()]?.status || '')}</span>
-              </div>
+              <tr>
+                <td><strong>${escapeHtml(s.lastName)}, ${escapeHtml(s.firstName)} ${s.middleName ? escapeHtml(s.middleName[0]) + '.' : ''}</strong></td>
+                <td>${escapeHtml(s.school || '—')}</td>
+                <td>${escapeHtml(s.course || '—')}</td>
+                <td class="preview-type">${escapeHtml(categoryDetails[selectedCategory()]?.type || '')}</td>
+                <td class="preview-status">${escapeHtml(categoryDetails[selectedCategory()]?.status || '')}</td>
+              </tr>
             `
             )
             .join('');
@@ -1013,21 +1025,6 @@ export const bind = () => {
     };
   });
 
-  document.querySelector('[data-export-scholars]')?.addEventListener('click', () => {
-    const isOldScholarList = document.querySelector('#roster-bulk-actions')?.dataset.rosterType === 'scholarships';
-    const headers = ['Name', 'Email', 'School', 'Year Level', 'Course', 'Scholar Type', isOldScholarList ? 'Graduated On' : 'Requirements', 'Status'];
-    const quote = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
-    const rows = getAdminDetailAccounts().map(account => [account.name, account.email, account.school, accountYearLevel(account), account.course, account.scholarType, isOldScholarList ? account.graduatedAt : account.requirementsStatus, account.scholarStatus]);
-    const blob = new Blob([[headers, ...rows].map(row => row.map(quote).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'scholarhub-roster.csv';
-    link.click();
-    URL.revokeObjectURL(url);
-  });
-  document.querySelector('[data-print-roster]')?.addEventListener('click', () => window.print());
-
   const registeredAccountSearch = document.querySelector('#registered-account-search');
   const registeredSchoolFilter = document.querySelector('#registered-school-filter');
   const registeredYearFilter = document.querySelector('#registered-year-filter');
@@ -1108,7 +1105,7 @@ export const bind = () => {
           saveTermAccount(updatedAccount, {
             scholarType: localChanges.scholarType || 'New scholar',
             scholarStatus: localChanges.scholarStatus,
-            isNewThisTerm: selection === 'new-scholar',
+            isNewThisTerm: false,
             requirementsStatus: localChanges.requirementsStatus
           });
         }
@@ -2639,6 +2636,9 @@ export const bind = () => {
     const school = document.querySelector('#renewal-school').value;
     const deadline = document.querySelector('#renewal-deadline').value;
     if (!school || !deadline) return;
+    if (new Date(deadline).getTime() <= Date.now()) {
+      return showToast('Please choose a future deadline date and time.', 'warning');
+    }
     const user = getCurrentUser();
     if (cloudReady()) {
       await withLoading(btn, async () => {
@@ -2693,6 +2693,9 @@ export const bind = () => {
     const school = document.querySelector('#renewal-schedule-school').value;
     const schedule = document.querySelector('#renewal-schedule-date').value;
     if (!school || !schedule) return;
+    if (new Date(schedule).getTime() <= Date.now()) {
+      return showToast('Please choose a future renewal date and time.', 'warning');
+    }
     const user = getCurrentUser();
     if (cloudReady()) {
       await withLoading(btn, async () => {

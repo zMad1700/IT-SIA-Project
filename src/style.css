@@ -11637,6 +11637,50 @@ body.dark .modal-card-modern {
   box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
 }
 
+/* Renewal Deadline & Schedule Manager form-row full-width symmetry */
+.modern-form-row .form-field-group {
+  min-width: 0;
+  width: 100%;
+}
+
+.modern-form-row .select-pill-wrapper,
+.modern-form-row .pill-select,
+.modern-form-row .pill-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  height: 40px;
+}
+
+.modern-form-row .form-field-action .primary-pill-btn {
+  min-height: 40px;
+  height: 40px;
+  white-space: nowrap;
+}
+
+body.dark .table-edit-btn {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+body.dark .table-edit-btn:hover {
+  color: #dbeafe;
+  background: rgba(59, 130, 246, 0.24);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+body.dark .table-delete-btn {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(248, 113, 113, 0.28);
+}
+
+body.dark .table-delete-btn:hover {
+  background: rgba(239, 68, 68, 0.22);
+}
+
 @media (max-width: 768px) {
   .dashboard-hero-header {
     align-items: stretch;

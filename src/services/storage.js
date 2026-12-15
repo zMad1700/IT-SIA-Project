@@ -449,9 +449,31 @@ export const saveApplicationsCache = applications => {
   setApplicationsCache(applications);
 };
 
+const isExpiredTimestamp = value => {
+  if (!value) return false;
+  const ms = new Date(value).getTime();
+  return !Number.isNaN(ms) && ms <= Date.now();
+};
+
+const pruneExpiredEntries = map => {
+  const active = {};
+  let removed = false;
+  Object.entries(map || {}).forEach(([school, value]) => {
+    if (!value || isExpiredTimestamp(value)) {
+      if (value) removed = true;
+      return;
+    }
+    active[school] = value;
+  });
+  return { active, removed };
+};
+
 export const getRenewalDeadlines = () => {
   try {
-    return JSON.parse(localStorage.getItem('scholarHubRenewalDeadlines') || localStorage.getItem('scholarHubSchoolSchedules') || '{}');
+    const raw = JSON.parse(localStorage.getItem('scholarHubRenewalDeadlines') || localStorage.getItem('scholarHubSchoolSchedules') || '{}');
+    const { active, removed } = pruneExpiredEntries(raw);
+    if (removed) saveRenewalDeadlines(active);
+    return active;
   } catch {
     return {};
   }
@@ -463,7 +485,10 @@ export const saveRenewalDeadlines = deadlines => {
 
 export const getRenewalSchedules = () => {
   try {
-    return JSON.parse(localStorage.getItem('scholarHubRenewalSchedules') || '{}');
+    const raw = JSON.parse(localStorage.getItem('scholarHubRenewalSchedules') || '{}');
+    const { active, removed } = pruneExpiredEntries(raw);
+    if (removed) saveRenewalSchedules(active);
+    return active;
   } catch {
     return {};
   }
@@ -977,12 +1002,29 @@ export const loadCloudWorkspace = async (account, { force = true } = {}) => {
     if (!schedulesResult.error) {
       const deadlines = {};
       const schedules = {};
+      const expiredCleanup = [];
       (schedulesResult.data || []).forEach(item => {
-        if (item.deadline_at) deadlines[item.school_name] = item.deadline_at;
-        if (item.schedule_at) schedules[item.school_name] = item.schedule_at;
+        const deadlineExpired = isExpiredTimestamp(item.deadline_at);
+        const scheduleExpired = isExpiredTimestamp(item.schedule_at);
+        const nextDeadline = deadlineExpired ? null : item.deadline_at;
+        const nextSchedule = scheduleExpired ? null : item.schedule_at;
+        if (nextDeadline) deadlines[item.school_name] = nextDeadline;
+        if (nextSchedule) schedules[item.school_name] = nextSchedule;
+        if (account.role === 'admin' && (deadlineExpired || scheduleExpired)) {
+          expiredCleanup.push({ school: item.school_name, nextDeadline, nextSchedule });
+        }
       });
       saveRenewalDeadlines(deadlines);
       saveRenewalSchedules(schedules);
+      if (expiredCleanup.length) {
+        Promise.all(
+          expiredCleanup.map(({ school, nextDeadline, nextSchedule }) =>
+            !nextDeadline && !nextSchedule
+              ? supabase.from('renewal_schedules').delete().eq('school_name', school)
+              : supabase.from('renewal_schedules').update({ deadline_at: nextDeadline, schedule_at: nextSchedule }).eq('school_name', school)
+          )
+        ).catch(err => console.warn('Could not clean up expired renewal schedules:', err));
+      }
     }
 
     if (!notificationsResult.error && notificationsResult.data) {

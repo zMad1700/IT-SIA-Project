@@ -202,7 +202,7 @@ export const adminDetail = type => {
                       <h3 class="empty-state-title">No Scholars Found</h3>
                       <p class="empty-state-desc">There are currently no scholars matching this category. You can enroll returning scholars into the roster.</p>
                       <div class="empty-state-cta-wrap">
-                        <button type="button" class="primary-pill-btn" data-open-add-scholar>
+                        <button type="button" class="primary-pill-btn" data-add-scholar>
                           ${icon('user-plus', 14)} <span>Add Returning Scholar</span>
                         </button>
                       </div>

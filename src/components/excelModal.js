@@ -82,8 +82,7 @@ export const excelImportModalMarkup = ({ mode = 'roster', academicYear = '' } = 
                 <th>NAME</th>
                 <th>SCHOOL</th>
                 <th>COURSE</th>
-                <th>YEAR</th>
-                <th>PHONE</th>
+                <th>TYPE</th>
                 <th>STATUS</th>
               </tr>
             </thead>
