@@ -366,7 +366,7 @@ export const adminDashboard = () => {
           </article>
           ${stat('Old Scholars', oldScholars, '', 'award', 'cyan', 'scholarships')}
           ${stat('Active Scholars', activeScholars, '', 'user-check', 'green', 'active-total')}
-          ${stat('New Scholars', newScholars, '', 'sparkles', 'purple', 'scholars')}
+          ${stat('Import Scholars', newScholars, '', 'sparkles', 'purple', 'scholars')}
           ${stat('Inactive Scholars', inactiveScholars, '', 'user-x', 'rose', 'inactive')}
           ${stat('Pending Review', pendingCount, pendingCount > 0 ? '-1.2%' : '0.0%', 'clock-3', 'purple', 'review')}
         </section>

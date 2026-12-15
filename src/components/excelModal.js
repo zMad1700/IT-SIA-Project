@@ -20,7 +20,7 @@ export const excelImportModalMarkup = () => `
     <div class="excel-modal-body">
       <label class="excel-import-category-label" for="excel-import-category">Import as</label>
       <select id="excel-import-category" class="form-select">
-        <option value="new">New Scholar (New Scholars)</option>
+        <option value="new">New Scholar (Import Scholars)</option>
         <option value="active">Active Scholar (Active Scholars)</option>
         <option value="inactive">Inactive Scholar (Inactive Scholars)</option>
         <option value="old">Old Scholar / Graduate (Old Scholars)</option>

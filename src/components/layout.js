@@ -15,7 +15,7 @@ export const sidebar = (admin, page = 'overview') => {
   const mainNav = admin
     ? [
         ['layout-grid', 'Overview', 'overview'],
-        ['sparkles', 'New Scholars', 'scholars'],
+        ['sparkles', 'Import Scholars', 'scholars'],
         ['file-text', 'Applications', 'applications'],
         ['megaphone', 'Announcements', 'announcements'],
         ['users', 'Registered Accounts', 'registered-accounts']
@@ -114,7 +114,7 @@ export const topbar = (admin, currentRoute = 'overview') => {
               : currentRoute === 'announcements' || currentRoute === 'scholarships'
                 ? 'Announcements'
                 : currentRoute === 'scholars'
-                  ? 'New Scholars'
+                  ? 'Import Scholars'
                   : currentRoute === 'active-scholars'
                     ? 'Old Scholars'
                     : currentRoute === 'inactive-scholars'

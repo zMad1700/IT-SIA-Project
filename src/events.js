@@ -509,7 +509,7 @@ export const bind = () => {
       const updateCategoryDescription = () => {
         const category = selectedCategory();
         const destinationName = {
-          new: 'New Scholars',
+          new: 'Import Scholars',
           active: 'Active Scholars',
           inactive: 'Inactive Scholars',
           old: 'Old Scholars'
@@ -897,7 +897,7 @@ export const bind = () => {
           saveAccounts([...accounts, approved]);
           savePendingExcelImports(pending.filter(item => item.email?.toLowerCase() !== email));
         }, 'Approving...');
-        showToast(`${record.name} approved and added to New Scholars.`, 'success');
+        showToast(`${record.name} approved and added to Import Scholars.`, 'success');
         adminDetail('scholars');
       } catch (error) {
         showToast(`Approval failed: ${error.message || 'The database did not confirm the change.'}`, 'error');
@@ -913,7 +913,7 @@ export const bind = () => {
       if (!record) return showToast('Pending Excel student was not found.', 'error');
       openConfirmModal({
         title: 'Reject Imported Student',
-        message: `Remove ${record.name} from the pending New Scholars list?`,
+        message: `Remove ${record.name} from the pending Import Scholars list?`,
         details: 'This only removes the pending import. It does not change Active Scholar records.',
         confirmText: 'Reject Import',
         type: 'danger',

@@ -247,8 +247,8 @@ export const buildAdminFallbackReply = (question = '') => {
 
   if (/excel|import|export|template|spreadsheet|xlsx|csv/i.test(q)) {
     return bisaya
-      ? 'Para mag-import o export: (1) Adto sa "New Scholars" (o scholar roster page) ug i-click ang "Import Excel", (2) Pilia ang category sa "Import as" (New, Active, Inactive, o Old Scholar), (3) I-upload ang .xlsx/.xls/.csv file, ug (4) Susiha ang preview sa dili pa i-confirm. Gamita ang "Export Excel" button didto para mo-download og report.'
-      : 'To import records: (1) Open "New Scholars" (or a scholar roster page) and click "Import Excel", (2) Choose the destination roster under "Import as" (New, Active, Inactive, or Old Scholar), (3) Upload your .xlsx/.xls/.csv file (or download the sample template), and (4) Review the preview before confirming. Use "Export Excel" there to download roster spreadsheets.';
+      ? 'Para mag-import o export: (1) Adto sa "Import Scholars" (o scholar roster page) ug i-click ang "Import Excel", (2) Pilia ang category sa "Import as" (New, Active, Inactive, o Old Scholar), (3) I-upload ang .xlsx/.xls/.csv file, ug (4) Susiha ang preview sa dili pa i-confirm. Gamita ang "Export Excel" button didto para mo-download og report.'
+      : 'To import records: (1) Open "Import Scholars" (or a scholar roster page) and click "Import Excel", (2) Choose the destination roster under "Import as" (New, Active, Inactive, or Old Scholar), (3) Upload your .xlsx/.xls/.csv file (or download the sample template), and (4) Review the preview before confirming. Use "Export Excel" there to download roster spreadsheets.';
   }
 
   if (/register|account|approve|classify|role|non-scholar|scholar status/i.test(q)) {
@@ -270,6 +270,6 @@ export const buildAdminFallbackReply = (question = '') => {
   }
 
   return bisaya
-    ? 'Mga Admin Tools sa ScholarHub: Overview (analytics ug Start Next Semester), New Scholars (Import/Export Excel, Add Scholar, ug roster management), Applications (ug Renewal Documents tab), Announcements, Registered Accounts (pag-classify sa mga bag-ong signup), Pending Review (help tickets), ug Notifications.'
-    : 'ScholarHub Admin navigation: Overview (KPIs and Start Next Semester), New Scholars (Import/Export Excel, Add Scholar, and roster management), Applications (including Renewal Documents review), Announcements (targeted campus advisories), Registered Accounts (account approval & classification), Pending Review (help tickets), and Notifications.';
+    ? 'Mga Admin Tools sa ScholarHub: Overview (analytics ug Start Next Semester), Import Scholars (Import/Export Excel, Add Scholar, ug roster management), Applications (ug Renewal Documents tab), Announcements, Registered Accounts (pag-classify sa mga bag-ong signup), Pending Review (help tickets), ug Notifications.'
+    : 'ScholarHub Admin navigation: Overview (KPIs and Start Next Semester), Import Scholars (Import/Export Excel, Add Scholar, and roster management), Applications (including Renewal Documents review), Announcements (targeted campus advisories), Registered Accounts (account approval & classification), Pending Review (help tickets), and Notifications.';
 };

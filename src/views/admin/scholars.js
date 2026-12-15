@@ -31,7 +31,7 @@ export const adminDetail = type => {
     applicants: ['Total Scholars', `${termRoster.length} verified student scholars`],
     scholarships: ['Old Scholars', `${oldScholars.length} scholars marked Old scholar`],
     active: ['Active Scholars', `${activeScholars.length} currently active scholars`],
-    scholars: ['New Scholars', `${newScholars.length} approved new scholars`],
+    scholars: ['Import Scholars', `${newScholars.length} approved new scholars`],
     inactive: ['Inactive Scholars', `${inactiveScholars.length} scholars who stopped or did not renew`],
     review: ['Pending Review', 'Applications awaiting administrative action']
   }[type] || ['Scholars', 'Scholar records'];
