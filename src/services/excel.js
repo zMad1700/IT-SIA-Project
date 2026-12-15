@@ -1,6 +1,7 @@
 // Client-side Excel API Service for importing, parsing, and exporting scholar spreadsheets
 import * as XLSX from 'xlsx';
 import { getAccounts, getPendingExcelImports, savePendingExcelImports } from './storage.js';
+import { getTermRoster } from './academicTerms.js';
 import { cloudReady, isMysqlBackend, supabase } from './supabase.js';
 import { excelImportDestinationLabel } from '../utils/excelImportStage.js';
 
@@ -187,31 +188,51 @@ export const importScholarsApi = async (scholars, category = 'new', term = {}, {
   }
   if (!['new', 'active', 'inactive', 'old'].includes(category)) throw new Error('Choose a valid scholar category.');
   const pending = getPendingExcelImports();
-  const existingEmails = new Set([
-    ...getAccounts().map(account => account.email?.toLowerCase()).filter(Boolean),
-    ...pending.map(account => account.email?.toLowerCase()).filter(Boolean)
-  ]);
+  const allAccounts = getAccounts();
+  const accountByEmail = new Map(
+    allAccounts.map(account => [String(account.email || '').trim().toLowerCase(), account])
+  );
+  const currentTermEmails = new Set(
+    getTermRoster(allAccounts, term?.key).map(account => account.email?.toLowerCase()).filter(Boolean)
+  );
+  const pendingEmails = new Set(
+    pending.map(account => account.email?.toLowerCase()).filter(Boolean)
+  );
   const newImports = [];
+  const reEnrollImports = [];
 
   scholars.forEach((scholar, index) => {
     const email = String(scholar.email || '').trim().toLowerCase();
-    if (!email || existingEmails.has(email)) return;
-    existingEmails.add(email);
-    newImports.push({
+    if (!email || currentTermEmails.has(email) || pendingEmails.has(email)) return;
+    currentTermEmails.add(email);
+    const existingAccount = accountByEmail.get(email);
+    if (existingAccount?.role === 'admin') return;
+
+    const prepared = {
       ...scholar,
-      id: `pending-excel-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}`,
+      id: existingAccount?.id || `pending-excel-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}`,
       email,
       scholarType: category === 'old' ? 'Old scholar' : 'New scholar',
       scholarStatus: category === 'inactive' ? 'Non-active' : category === 'old' ? 'Old scholar' : 'Active',
       yearLevel: category === 'old' ? 'Graduated' : scholar.yearLevel,
       year: category === 'old' ? 'Graduated' : scholar.year,
       approvalStatus: 'Pending'
-    });
+    };
+
+    if (!isMysqlBackend && existingAccount?.id && /^[0-9a-f]{8}-/i.test(String(existingAccount.id))) {
+      reEnrollImports.push(prepared);
+    } else {
+      newImports.push(prepared);
+    }
   });
 
-  if (!newImports.length) throw new Error('No new students to import. Their emails may already exist in the roster or pending queue.');
+  const totalToImport = newImports.length + reEnrollImports.length;
+  if (!totalToImport) {
+    throw new Error('All students in this file are already enrolled in the current semester or pending queue.');
+  }
   if (!cloudReady() || !supabase) throw new Error('Sign in as an administrator with a connected database before importing.');
-  const rows = newImports.map(item => ({
+
+  const toDbRow = item => ({
     name: item.name,
     email: item.email,
     first_name: item.firstName || null,
@@ -226,13 +247,15 @@ export const importScholarsApi = async (scholars, category = 'new', term = {}, {
     course: item.course || null,
     year_level: item.yearLevel || item.year || null,
     graduated_at: item.graduatedAt || null
-  }));
+  });
   const academicYear = term.academicYear || '';
   const semester = term.semester || '';
   const importedAccounts = [];
   let availableAt = '';
+  let completedCount = 0;
 
   if (isMysqlBackend) {
+    const rows = newImports.map(toDbRow);
     const { data, error } = await supabase.rpc('rpc_import_scholar_rows', {
       p_rows: rows,
       p_import_category: category,
@@ -242,8 +265,79 @@ export const importScholarsApi = async (scholars, category = 'new', term = {}, {
     if (error) throw new Error(`Could not save the Excel import to MySQL: ${error.message}`);
     importedAccounts.push(...(data?.accounts || []).map(toScholarAccount));
     availableAt = data?.available_at || '';
-    onProgress?.(importedAccounts.length, rows.length);
+    onProgress?.(importedAccounts.length, totalToImport);
   } else {
+    if (reEnrollImports.length) {
+      const importedAt = new Date().toISOString();
+      const scholarType = category === 'old' ? 'Old scholar' : 'New scholar';
+      const scholarStatus = category === 'inactive' ? 'Non-active' : category === 'old' ? 'Old scholar' : 'Active';
+      const chunkSize = 10;
+
+      for (let offset = 0; offset < reEnrollImports.length; offset += chunkSize) {
+        const chunk = reEnrollImports.slice(offset, offset + chunkSize);
+        const updatedChunk = await Promise.all(chunk.map(async item => {
+          const yearLevel = category === 'old' ? 'Graduated' : (item.yearLevel || item.year || '1st Year');
+          const { data: updatedProfile, error: updateError } = await supabase
+            .from('profiles')
+            .update({
+              name: item.name,
+              first_name: item.firstName || null,
+              middle_name: item.middleName || null,
+              last_name: item.lastName || null,
+              phone: item.phone || null,
+              sex: item.sex || null,
+              purok: item.purok || null,
+              barangay: item.barangay || null,
+              municipality: item.municipality || null,
+              school: item.school || null,
+              course: item.course || null,
+              year_level: yearLevel,
+              graduated_at: item.graduatedAt || null,
+              scholarship_status: 'Scholar',
+              scholar_type: scholarType,
+              scholar_status: scholarStatus,
+              requirements_status: 'Complete',
+              added_by_admin: true,
+              import_category: category,
+              imported_at: importedAt
+            })
+            .eq('id', item.id)
+            .select('*')
+            .single();
+          if (updateError || !updatedProfile) {
+            throw new Error(`Could not re-enroll ${item.email}: ${updateError?.message || 'Profile update failed'}`);
+          }
+
+          if (academicYear && semester) {
+            const { error: termError } = await supabase
+              .from('scholar_term_records')
+              .upsert({
+                student_id: item.id,
+                academic_year: academicYear,
+                semester,
+                school: item.school || null,
+                year_level: yearLevel,
+                course: item.course || null,
+                scholar_type: scholarType,
+                is_new_this_term: false,
+                scholar_status: scholarStatus,
+                requirements_status: 'Complete',
+                graduated_at: item.graduatedAt || null
+              }, { onConflict: 'student_id,academic_year,semester' });
+            if (termError) throw new Error(`Could not save ${item.email} to ${semester}: ${termError.message}`);
+          }
+
+          return toScholarAccount(updatedProfile);
+        }));
+
+        importedAccounts.push(...updatedChunk);
+        availableAt = importedAt;
+        completedCount += updatedChunk.length;
+        onProgress?.(completedCount, totalToImport);
+      }
+    }
+
+    const rows = newImports.map(toDbRow);
     const batchSize = 20;
     for (let offset = 0; offset < rows.length; offset += batchSize) {
       const chunk = rows.slice(offset, offset + batchSize);
@@ -260,11 +354,13 @@ export const importScholarsApi = async (scholars, category = 'new', term = {}, {
       }
       if (data?.error) throw new Error(data.error);
       if (data?.available_at) availableAt = data.available_at;
-      importedAccounts.push(...(data?.accounts || []).map(toScholarAccount));
-      onProgress?.(Math.min(offset + chunk.length, rows.length), rows.length);
+      const savedBatch = (data?.accounts || []).map(toScholarAccount);
+      importedAccounts.push(...savedBatch);
+      completedCount += savedBatch.length;
+      onProgress?.(Math.min(completedCount, totalToImport), totalToImport);
     }
   }
-  if (importedAccounts.length !== rows.length) throw new Error('The database did not confirm every imported student row.');
+  if (importedAccounts.length !== totalToImport) throw new Error('The database did not confirm every imported student row.');
   return { success: true, count: importedAccounts.length, accounts: importedAccounts, category, availableAt, destination: excelImportDestinationLabel(category) };
 };
 

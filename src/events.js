@@ -661,7 +661,13 @@ export const bind = () => {
               }
             });
             if (importResult.accounts?.length) {
-              saveAccounts([...getAccounts(), ...importResult.accounts]);
+              const accountsByEmail = new Map(
+                getAccounts().map(account => [String(account.email || '').trim().toLowerCase(), account])
+              );
+              importResult.accounts.forEach(account => {
+                accountsByEmail.set(String(account.email || '').trim().toLowerCase(), account);
+              });
+              saveAccounts([...accountsByEmail.values()]);
               saveTermAccounts(
                 importResult.accounts.map(account => ({
                   account,

@@ -142,18 +142,44 @@ serve(async (req: any) => {
         const name = String(row?.name || "").trim();
         const school = String(row?.school || "").trim();
         const graduatedAt = String(row?.graduated_at || "").trim();
-        const { data: existingProfile } = await adminClient.from("profiles").select("id").eq("email", email).maybeSingle();
-        if (existingProfile?.id) {
-          throw new Error(`Email ${email} already exists in the account roster.`);
+        const { data: existingProfile } = await adminClient.from("profiles").select("id, role").eq("email", email).maybeSingle();
+        if (existingProfile?.role === "admin") {
+          throw new Error(`Email ${email} belongs to an administrator account.`);
         }
 
         const yearLevel = category === "old" ? "Graduated" : String(row?.year_level || "").trim() || "1st Year";
-        const randomPassword = `${crypto.randomUUID()}${crypto.randomUUID()}`;
-        const { data: created, error: createError } = await adminClient.auth.admin.createUser({
-          email,
-          password: randomPassword,
-          email_confirm: true,
-          user_metadata: {
+        let studentId = existingProfile?.id;
+        if (!studentId) {
+          const randomPassword = `${crypto.randomUUID()}${crypto.randomUUID()}`;
+          const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+            email,
+            password: randomPassword,
+            email_confirm: true,
+            user_metadata: {
+              name,
+              first_name: row?.first_name || null,
+              middle_name: row?.middle_name || null,
+              last_name: row?.last_name || null,
+              phone: row?.phone || null,
+              sex: row?.sex || null,
+              purok: row?.purok || null,
+              barangay: row?.barangay || null,
+              municipality: row?.municipality || null,
+              school,
+              year_level: yearLevel,
+              course: row?.course || null,
+              scholarship_status: "Scholar",
+              scholar_type: scholarType
+            }
+          });
+          if (createError || !created?.user?.id) {
+            throw new Error(createError?.message || `Could not create imported user ${email}`);
+          }
+          studentId = created.user.id;
+        }
+        const { data: updatedProfile, error: updateError } = await adminClient
+          .from("profiles")
+          .update({
             name,
             first_name: row?.first_name || null,
             middle_name: row?.middle_name || null,
@@ -164,19 +190,7 @@ serve(async (req: any) => {
             barangay: row?.barangay || null,
             municipality: row?.municipality || null,
             school,
-            year_level: yearLevel,
             course: row?.course || null,
-            scholarship_status: "Scholar",
-            scholar_type: scholarType
-          }
-        });
-        if (createError || !created?.user?.id) {
-          throw new Error(createError?.message || `Could not create imported user ${email}`);
-        }
-        const studentId = created.user.id;
-        const { data: updatedProfile, error: updateError } = await adminClient
-          .from("profiles")
-          .update({
             scholarship_status: "Scholar",
             scholar_type: scholarType,
             scholar_status: scholarStatus,
