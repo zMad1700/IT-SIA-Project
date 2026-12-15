@@ -77,6 +77,7 @@ export const adminDetail = type => {
   const yearOptions = type === 'active'
     ? ['1st Year', '2nd Year', '3rd Year', '4th Year']
     : ['1st Year', '2nd Year', '3rd Year', '4th Year', 'Graduated'];
+  const hideRosterBulkButtons = ['active', 'inactive', 'scholarships'].includes(type);
 
   app.innerHTML = `<div class="portal admin">
     <div class="sidebar-backdrop"></div>
@@ -98,12 +99,12 @@ export const adminDetail = type => {
               ${icon('download', 15)}
               <span>Export Excel</span>
             </button>
-            <button class="secondary-pill-btn" type="button" data-open-import-excel title="Import scholars from Excel spreadsheet">
+            ${hideRosterBulkButtons ? '' : `<button class="secondary-pill-btn" type="button" data-open-import-excel title="Import scholars from Excel spreadsheet">
               ${icon('file-spreadsheet', 15)}
               <span>Import Excel</span>
             </button>
             <button class="secondary-pill-btn" type="button" data-export-scholars>${icon('download', 16)} <span>Export CSV</span></button>
-            <button class="secondary-pill-btn" type="button" data-print-roster>${icon('printer', 16)} <span>Print</span></button>
+            <button class="secondary-pill-btn" type="button" data-print-roster>${icon('printer', 16)} <span>Print</span></button>`}
             <button class="primary-pill-btn" type="button" data-add-scholar>
               ${icon('user-plus', 16)}
               <span>Add Scholar</span>
