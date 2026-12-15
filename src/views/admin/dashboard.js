@@ -10,6 +10,7 @@ import { sidebar, topbar, stat } from '../../components/layout.js';
 import { refresh } from '../../events.js';
 import { buildDateBuckets } from '../../utils/analytics.js';
 import { isExcelImportVisibleInCategory } from '../../utils/excelImportStage.js';
+import { getNewScholarRecords } from '../../services/newScholarRecords.js';
 
 export const renewalDeadlineManager = () => {
   const schedules = getRenewalDeadlines();
@@ -201,6 +202,8 @@ export const adminDashboard = () => {
 
   const schedules = getRenewalSchedules();
   const selectedTerm = getSelectedAcademicTerm();
+  const isFirstSemester = !selectedTerm || selectedTerm.semester === 'First Semester';
+  const newArchiveCount = getNewScholarRecords(selectedTerm?.academicYear).length;
   const availableTerms = getAcademicTerms();
   const termRoster = getTermRoster(getAccounts());
   const oldAccounts = termRoster.filter(account => isExcelImportVisibleInCategory(account, 'old') && account.scholarStatus === 'Old scholar');
@@ -303,7 +306,7 @@ export const adminDashboard = () => {
     { label: 'Old Scholars', count: oldAccounts.length },
     { label: 'Active Scholars', count: continuingActiveAccounts.length },
     { label: 'Inactive Scholars', count: inactiveAccounts.length },
-    { label: 'New Scholars', count: newAccounts.length }
+    ...(newAccounts.length ? [{ label: 'New Scholars', count: newAccounts.length }] : [])
   ].map((item, index) => ({ ...item, color: scholarStatusPalette[index] }));
   const statusDonutCircumference = 2 * Math.PI * 38;
   let statusDonutOffset = 0;
@@ -361,7 +364,7 @@ export const adminDashboard = () => {
           </article>
           ${stat('Old Scholars', oldScholars, '', 'award', 'cyan', 'scholarships')}
           ${stat('Active Scholars', activeScholars, '', 'user-check', 'green', 'active-total')}
-          ${stat('Import Scholars', newScholars, '', 'sparkles', 'purple', 'scholars')}
+          ${isFirstSemester ? stat('New Scholars', newArchiveCount, '', 'sparkles', 'purple', 'new-archive') : ''}
           ${stat('Inactive Scholars', inactiveScholars, '', 'user-x', 'rose', 'inactive')}
           ${stat('Pending Review', pendingCount, pendingCount > 0 ? '-1.2%' : '0.0%', 'clock-3', 'purple', 'review')}
         </section>
@@ -453,7 +456,7 @@ export const adminDashboard = () => {
               </div>
 
               <div id="distribution-details" class="distribution-details-box" style="margin-top:12px;padding:8px 12px;background:var(--card-subtle);border-radius:var(--radius-sm);font-size:12px;color:var(--muted);text-align:center;" hidden>
-                <strong>${oldScholars}</strong> Old Scholars · <strong>${newScholars}</strong> New Scholars · <strong>${pendingCount}</strong> Pending Inquiries
+                <strong>${oldScholars}</strong> Old Scholars · <strong>${activeScholars}</strong> Active Scholars · <strong>${inactiveScholars}</strong> Inactive Scholars · <strong>${pendingCount}</strong> Pending Inquiries
               </div>
             </div>
           </article>

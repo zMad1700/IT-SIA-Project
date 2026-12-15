@@ -16,6 +16,7 @@ import { helpCenterPage } from './views/student/helpCenter.js';
 import { adminDashboard } from './views/admin/dashboard.js';
 import { adminAnnouncementsPage } from './views/admin/announcements.js';
 import { adminDetail } from './views/admin/scholars.js';
+import { adminNewScholarsArchive } from './views/admin/newScholarsArchive.js';
 import { registeredAccountsPage } from './views/admin/registered.js';
 import { adminHelpRequestsPage } from './views/admin/helpRequests.js';
 import { adminApplicationsPage } from './views/admin/applications.js';
@@ -45,6 +46,7 @@ const renderAccountRoute = (account, route) => {
     if (route === 'announcements' || route === 'scholarships') return adminAnnouncementsPage();
     if (route === 'active-scholars') return adminDetail('scholarships');
     if (route === 'active-scholar-total') return adminDetail('active');
+    if (route === 'new-scholars') return adminNewScholarsArchive();
     if (route === 'scholars') return adminDetail('scholars');
     if (route === 'inactive-scholars') return adminDetail('inactive');
     if (route === 'total-scholars' || route === 'applicants') return adminDetail('applicants');

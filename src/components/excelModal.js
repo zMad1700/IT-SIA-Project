@@ -1,7 +1,9 @@
 // Interactive Excel Import Modal Component
 import { icon, escapeHtml } from '../utils/dom.js';
 
-export const excelImportModalMarkup = () => `
+export const excelImportModalMarkup = ({ mode = 'roster', academicYear = '' } = {}) => {
+  const isNewArchive = mode === 'new-archive';
+  return `
 <div class="modal-backdrop-modern" id="excel-import-modal">
   <section class="modal-card-modern excel-modal-card" role="dialog" aria-modal="true" aria-labelledby="excel-modal-title">
     <div class="modal-card-header">
@@ -10,22 +12,28 @@ export const excelImportModalMarkup = () => `
           ${icon('file-spreadsheet', 20)}
         </div>
         <div>
-          <h2 id="excel-modal-title" class="modal-title">Import Scholars Spreadsheet</h2>
-          <p class="modal-subtitle">Choose a category, then import records directly into the scholar roster.</p>
+          <h2 id="excel-modal-title" class="modal-title">${isNewArchive ? 'Import New Scholars Record' : 'Import Scholars Spreadsheet'}</h2>
+          <p class="modal-subtitle">${isNewArchive
+            ? `Save newly accepted First Semester (${escapeHtml(academicYear)}) scholars as a permanent admin archive.`
+            : 'Choose a roster category (Active, Inactive, or Old Scholar) and import records.'}</p>
         </div>
       </div>
       <button class="modal-close-pill" type="button" data-close-excel-modal aria-label="Close">${icon('x', 18)}</button>
     </div>
 
     <div class="excel-modal-body">
+      ${isNewArchive ? `
+      <input type="hidden" id="excel-import-category" value="new-archive" />
+      <p class="excel-import-category-note" id="excel-import-category-note">Saved permanently under <strong>First Semester (${escapeHtml(academicYear)}) New Scholars</strong> only. Will NOT be added to Active, Old, Inactive, or Total Scholars.</p>
+      ` : `
       <label class="excel-import-category-label" for="excel-import-category">Import as</label>
       <select id="excel-import-category" class="form-select">
-        <option value="new">New Scholar (Import Scholars)</option>
         <option value="active">Active Scholar (Active Scholars)</option>
         <option value="inactive">Inactive Scholar (Inactive Scholars)</option>
         <option value="old">Old Scholar / Graduate (Old Scholars)</option>
       </select>
-      <p class="excel-import-category-note" id="excel-import-category-note">Imported records are saved immediately under the selected scholar roster.</p>
+      <p class="excel-import-category-note" id="excel-import-category-note">Imported records are saved immediately under Active Scholars.</p>
+      `}
       <!-- Drag & Drop Zone -->
       <div class="excel-dropzone" id="excel-dropzone" tabindex="0" role="button" aria-label="Upload Excel File">
         <input type="file" id="excel-file-input" accept=".xlsx, .xls, .csv" hidden>
@@ -98,3 +106,4 @@ export const excelImportModalMarkup = () => `
   </section>
 </div>
 `;
+};

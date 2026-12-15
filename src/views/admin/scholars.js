@@ -31,7 +31,7 @@ export const adminDetail = type => {
     applicants: ['Total Scholars', `${termRoster.length} verified student scholars`],
     scholarships: ['Old Scholars', `${oldScholars.length} scholars marked Old scholar`],
     active: ['Active Scholars', `${activeScholars.length} currently active scholars`],
-    scholars: ['Import Scholars', `${newScholars.length} approved new scholars`],
+    scholars: ['Import Scholars', `${activeScholars.length} Active · ${oldScholars.length} Old · ${inactiveScholars.length} Inactive`],
     inactive: ['Inactive Scholars', `${inactiveScholars.length} scholars who stopped or did not renew`],
     review: ['Pending Review', 'Applications awaiting administrative action']
   }[type] || ['Scholars', 'Scholar records'];
@@ -40,7 +40,7 @@ export const adminDetail = type => {
     type === 'scholarships'
       ? oldScholars
       : type === 'scholars'
-        ? newScholars
+        ? termRoster
         : type === 'inactive'
           ? inactiveScholars
           : type === 'active'
@@ -92,7 +92,7 @@ export const adminDetail = type => {
               ${icon('arrow-left', 14)} <span>Back to dashboard</span>
             </button>
             <h1 class="hero-page-title">${info[0]}</h1>
-            <p class="hero-page-subtitle">${selectedTerm ? `${academicTermLabel(selectedTerm)} · ` : ''}${type === 'scholars' ? `${pendingImports.length} awaiting approval · ${newScholars.length} approved new scholars` : info[1]}</p>
+            <p class="hero-page-subtitle">${selectedTerm ? `${academicTermLabel(selectedTerm)} · ` : ''}${info[1]}</p>
           </div>
           <div class="hero-header-actions">
             <button class="secondary-pill-btn" type="button" data-export-excel title="Export scholars list as Excel spreadsheet">

@@ -66,6 +66,12 @@ import { adminAnnouncementsPage } from './views/admin/announcements.js';
 import { adminApplicationsPage } from './views/admin/applications.js';
 import { registeredAccountsPage } from './views/admin/registered.js';
 import { getAdminDetailAccounts, adminDetail } from './views/admin/scholars.js';
+import { adminNewScholarsArchive } from './views/admin/newScholarsArchive.js';
+import {
+  getNewScholarRecords,
+  importNewScholarArchiveRows,
+  deleteNewScholarArchiveRecord
+} from './services/newScholarRecords.js';
 import {
   openAddScholarModal,
   openStudentDetailsModal,
@@ -477,181 +483,257 @@ export const bind = () => {
     };
   });
 
-  document.querySelectorAll('[data-open-import-excel]').forEach(btn => {
-    btn.onclick = () => {
-      const existingModal = document.querySelector('#excel-import-modal');
-      if (existingModal) existingModal.remove();
+  const openExcelImportModal = ({ mode = 'roster', academicYear = '' } = {}) => {
+    const isNewArchive = mode === 'new-archive';
+    const existingModal = document.querySelector('#excel-import-modal');
+    if (existingModal) existingModal.remove();
 
-      document.body.insertAdjacentHTML('beforeend', excelImportModalMarkup());
-      window.lucide?.createIcons?.();
+    document.body.insertAdjacentHTML('beforeend', excelImportModalMarkup({ mode, academicYear }));
+    window.lucide?.createIcons?.();
 
-      const modal = document.querySelector('#excel-import-modal');
-      const dropzone = modal.querySelector('#excel-dropzone');
-      const fileInput = modal.querySelector('#excel-file-input');
-      const previewContainer = modal.querySelector('#excel-preview-container');
-      const previewFilename = modal.querySelector('#preview-filename');
-      const previewValidCount = modal.querySelector('#preview-valid-count');
-      const previewTableBody = modal.querySelector('#preview-table-body');
-      const confirmBtn = modal.querySelector('#excel-confirm-btn');
-      const confirmText = modal.querySelector('#excel-confirm-text');
-      const downloadTemplateBtn = modal.querySelector('[data-download-template]');
-      const categorySelect = modal.querySelector('#excel-import-category');
-      const categoryNote = modal.querySelector('#excel-import-category-note');
+    const modal = document.querySelector('#excel-import-modal');
+    const dropzone = modal.querySelector('#excel-dropzone');
+    const fileInput = modal.querySelector('#excel-file-input');
+    const previewContainer = modal.querySelector('#excel-preview-container');
+    const previewFilename = modal.querySelector('#preview-filename');
+    const previewValidCount = modal.querySelector('#preview-valid-count');
+    const previewTableBody = modal.querySelector('#preview-table-body');
+    const confirmBtn = modal.querySelector('#excel-confirm-btn');
+    const confirmText = modal.querySelector('#excel-confirm-text');
+    const downloadTemplateBtn = modal.querySelector('[data-download-template]');
+    const categorySelect = modal.querySelector('#excel-import-category');
+    const categoryNote = modal.querySelector('#excel-import-category-note');
 
-      let parsedScholars = [];
-      const categoryDetails = {
-        new: { type: 'New scholar', status: 'New · Active' },
-        active: { type: 'Active scholar', status: 'Active' },
-        inactive: { type: 'Inactive scholar', status: 'Inactive' },
-        old: { type: 'Old scholar', status: 'Graduated' }
-      };
-      const selectedCategory = () => categorySelect?.value || 'new';
-      const updateCategoryDescription = () => {
-        const category = selectedCategory();
-        const destinationName = {
-          new: 'Import Scholars',
-          active: 'Active Scholars',
-          inactive: 'Inactive Scholars',
-          old: 'Old Scholars'
-        }[category] || 'Scholar roster';
-        if (categoryNote) categoryNote.textContent = `Imported records are saved immediately under ${destinationName}.`;
-        if (parsedScholars.length && confirmBtn) confirmText.textContent = `Import ${parsedScholars.length} as ${categoryDetails[category]?.type}`;
-        modal.querySelectorAll('.preview-type').forEach(node => { node.textContent = categoryDetails[category]?.type || ''; });
-        modal.querySelectorAll('.preview-status').forEach(node => { node.textContent = categoryDetails[category]?.status || ''; });
-      };
-      categorySelect?.addEventListener('change', updateCategoryDescription);
-
-      const closeModal = () => modal?.remove();
-      modal.querySelectorAll('[data-close-excel-modal]').forEach(closeBtn => {
-        closeBtn.onclick = closeModal;
-      });
-      modal.onclick = e => {
-        if (e.target === modal) closeModal();
-      };
-
-      if (downloadTemplateBtn) {
-        downloadTemplateBtn.onclick = () => {
-          downloadExcelTemplate();
-        };
+    let parsedScholars = [];
+    const categoryDetails = {
+      'new-archive': { type: 'New scholar (Archive)', status: `First Sem ${academicYear}` },
+      active: { type: 'Active scholar', status: 'Active' },
+      inactive: { type: 'Inactive scholar', status: 'Inactive' },
+      old: { type: 'Old scholar', status: 'Graduated' }
+    };
+    const selectedCategory = () => categorySelect?.value || (isNewArchive ? 'new-archive' : 'active');
+    const updateCategoryDescription = () => {
+      const category = selectedCategory();
+      const destinationName = {
+        'new-archive': `First Semester (${academicYear}) New Scholars archive`,
+        active: 'Active Scholars',
+        inactive: 'Inactive Scholars',
+        old: 'Old Scholars'
+      }[category] || 'Scholar roster';
+      if (categoryNote && !isNewArchive) {
+        categoryNote.textContent = `Imported records are saved immediately under ${destinationName}.`;
       }
-
-      if (dropzone && fileInput) {
-        dropzone.onclick = () => fileInput.click();
-        dropzone.onkeydown = e => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            fileInput.click();
-          }
-        };
-
-        dropzone.ondragover = e => {
-          e.preventDefault();
-          dropzone.classList.add('dragover');
-        };
-        dropzone.ondragleave = () => dropzone.classList.remove('dragover');
-        dropzone.ondrop = e => {
-          e.preventDefault();
-          dropzone.classList.remove('dragover');
-          if (e.dataTransfer?.files?.length) {
-            handleFile(e.dataTransfer.files[0]);
-          }
-        };
-
-        fileInput.onchange = e => {
-          if (e.target?.files?.length) {
-            handleFile(e.target.files[0]);
-          }
-        };
+      if (parsedScholars.length && confirmBtn) {
+        confirmText.textContent = isNewArchive
+          ? `Save ${parsedScholars.length} to New Scholars (${academicYear})`
+          : `Import ${parsedScholars.length} as ${categoryDetails[category]?.type}`;
       }
+      modal.querySelectorAll('.preview-type').forEach(node => { node.textContent = categoryDetails[category]?.type || ''; });
+      modal.querySelectorAll('.preview-status').forEach(node => { node.textContent = categoryDetails[category]?.status || ''; });
+    };
+    categorySelect?.addEventListener('change', updateCategoryDescription);
 
-      const handleFile = async file => {
-        if (!file) return;
-        confirmBtn.disabled = true;
-        confirmText.textContent = 'Analyzing spreadsheet...';
+    const closeModal = () => modal?.remove();
+    modal.querySelectorAll('[data-close-excel-modal]').forEach(closeBtn => {
+      closeBtn.onclick = closeModal;
+    });
+    modal.onclick = e => {
+      if (e.target === modal) closeModal();
+    };
 
-        try {
-          const result = await parseExcelFile(file);
-          parsedScholars = result.validRows;
+    if (downloadTemplateBtn) {
+      downloadTemplateBtn.onclick = () => {
+        downloadExcelTemplate();
+      };
+    }
 
-          if (previewContainer) previewContainer.hidden = false;
-          if (previewFilename) previewFilename.textContent = `${file.name} (${result.validRows.length} valid rows)`;
-          if (previewValidCount) previewValidCount.textContent = `${result.validRows.length} Valid Student Rows`;
-
-          const previewSlice = result.validRows.slice(0, 5);
-          if (previewTableBody) {
-            previewTableBody.innerHTML = previewSlice
-              .map(
-                s => `
-                <div class="excel-preview-row">
-                  <span class="preview-name">${escapeHtml(s.lastName)}, ${escapeHtml(s.firstName)} ${s.middleName ? escapeHtml(s.middleName[0]) + '.' : ''}</span>
-                  <span class="preview-school">${escapeHtml(s.school || '—')}</span>
-                  <span class="preview-course">${escapeHtml(s.course || '—')}</span>
-                  <span class="preview-type">${escapeHtml(categoryDetails[selectedCategory()]?.type || 'New scholar')}</span>
-                  <span class="preview-status">${escapeHtml(categoryDetails[selectedCategory()]?.status || '')}</span>
-                </div>
-              `
-              )
-              .join('');
-          }
-
-          const previewNote = modal.querySelector('#preview-table-note');
-          if (previewNote) {
-            previewNote.textContent = `Showing preview of first ${previewSlice.length} of ${result.validRows.length} total records from sheet "${result.sheetName}".`;
-          }
-
-          confirmBtn.disabled = false;
-          updateCategoryDescription();
-          confirmText.textContent = `Import ${result.validRows.length} as ${categoryDetails[selectedCategory()]?.type || 'New scholar'}`;
-        } catch (err) {
-          console.error('File parsing error:', err);
-          showToast('Failed to parse Excel file: ' + (err.message || 'Unknown format'), 'error');
-          confirmBtn.disabled = true;
-          confirmText.textContent = 'Select File to Import';
+    if (dropzone && fileInput) {
+      dropzone.onclick = () => fileInput.click();
+      dropzone.onkeydown = e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          fileInput.click();
         }
       };
 
-      if (confirmBtn) {
-        confirmBtn.onclick = async () => {
-          if (!parsedScholars.length) return;
-          let importResult;
-          try {
-            await withLoading(confirmBtn, async () => {
-              const category = selectedCategory();
-              const activeTerm = getSelectedAcademicTerm();
-              importResult = await importScholarsApi(parsedScholars, category, activeTerm, {
-                onProgress: (done, total) => {
-                  if (confirmText) confirmText.textContent = `Importing ${done} / ${total}...`;
-                }
-              });
-              if (importResult.accounts?.length) {
-                saveAccounts([...getAccounts(), ...importResult.accounts]);
-                saveTermAccounts(
-                  importResult.accounts.map(account => ({
-                    account,
-                    patch: {
-                      scholarType: account.scholarType || (category === 'old' ? 'Old scholar' : 'New scholar'),
-                      scholarStatus: account.scholarStatus || (category === 'inactive' ? 'Non-active' : category === 'old' ? 'Old scholar' : 'Active'),
-                      isNewThisTerm: category === 'new',
-                      importCategory: category,
-                      requirementsStatus: 'Complete'
-                    }
-                  })),
-                  activeTerm?.key
-                );
-              }
-            }, 'Importing...');
-            closeModal();
-            showToast(`Imported ${importResult.count} records. ${importResult.destination || excelImportDestinationLabel(importResult.category)}.`, 'success');
-            const detailRoute = { new: 'scholars', active: 'active', inactive: 'inactive', old: 'scholarships' }[importResult.category] || 'scholars';
-            adminDetail(detailRoute);
-            refresh();
-          } catch (err) {
-            showToast('Import failed: ' + (err.message || 'Unknown error'), 'error');
-          }
-        };
+      dropzone.ondragover = e => {
+        e.preventDefault();
+        dropzone.classList.add('dragover');
+      };
+      dropzone.ondragleave = () => dropzone.classList.remove('dragover');
+      dropzone.ondrop = e => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+        if (e.dataTransfer?.files?.length) {
+          handleFile(e.dataTransfer.files[0]);
+        }
+      };
+
+      fileInput.onchange = e => {
+        if (e.target?.files?.length) {
+          handleFile(e.target.files[0]);
+        }
+      };
+    }
+
+    const handleFile = async file => {
+      if (!file) return;
+      confirmBtn.disabled = true;
+      confirmText.textContent = 'Analyzing spreadsheet...';
+
+      try {
+        const result = await parseExcelFile(file);
+        parsedScholars = result.validRows;
+
+        if (previewContainer) previewContainer.hidden = false;
+        if (previewFilename) previewFilename.textContent = `${file.name} (${result.validRows.length} valid rows)`;
+        if (previewValidCount) previewValidCount.textContent = `${result.validRows.length} Valid Student Rows`;
+
+        const previewSlice = result.validRows.slice(0, 5);
+        if (previewTableBody) {
+          previewTableBody.innerHTML = previewSlice
+            .map(
+              s => `
+              <div class="excel-preview-row">
+                <span class="preview-name">${escapeHtml(s.lastName)}, ${escapeHtml(s.firstName)} ${s.middleName ? escapeHtml(s.middleName[0]) + '.' : ''}</span>
+                <span class="preview-school">${escapeHtml(s.school || '—')}</span>
+                <span class="preview-course">${escapeHtml(s.course || '—')}</span>
+                <span class="preview-type">${escapeHtml(categoryDetails[selectedCategory()]?.type || '')}</span>
+                <span class="preview-status">${escapeHtml(categoryDetails[selectedCategory()]?.status || '')}</span>
+              </div>
+            `
+            )
+            .join('');
+        }
+
+        const previewNote = modal.querySelector('#preview-table-note');
+        if (previewNote) {
+          previewNote.textContent = `Showing preview of first ${previewSlice.length} of ${result.validRows.length} total records from sheet "${result.sheetName}".`;
+        }
+
+        confirmBtn.disabled = false;
+        updateCategoryDescription();
+      } catch (err) {
+        console.error('File parsing error:', err);
+        showToast('Failed to parse Excel file: ' + (err.message || 'Unknown format'), 'error');
+        confirmBtn.disabled = true;
+        confirmText.textContent = 'Select File to Import';
       }
     };
+
+    if (confirmBtn) {
+      confirmBtn.onclick = async () => {
+        if (!parsedScholars.length) return;
+        let importResult;
+        try {
+          if (isNewArchive) {
+            await withLoading(confirmBtn, async () => {
+              importResult = await importNewScholarArchiveRows(parsedScholars, academicYear, {
+                onProgress: (done, total) => {
+                  if (confirmText) confirmText.textContent = `Saving ${done} / ${total}...`;
+                }
+              });
+            }, 'Saving...');
+            closeModal();
+            showToast(`Saved ${importResult.count} New Scholars to First Semester (${academicYear}) permanent record.`, 'success');
+            adminNewScholarsArchive();
+            return;
+          }
+
+          await withLoading(confirmBtn, async () => {
+            const category = selectedCategory();
+            const activeTerm = getSelectedAcademicTerm();
+            importResult = await importScholarsApi(parsedScholars, category, activeTerm, {
+              onProgress: (done, total) => {
+                if (confirmText) confirmText.textContent = `Importing ${done} / ${total}...`;
+              }
+            });
+            if (importResult.accounts?.length) {
+              saveAccounts([...getAccounts(), ...importResult.accounts]);
+              saveTermAccounts(
+                importResult.accounts.map(account => ({
+                  account,
+                  patch: {
+                    scholarType: account.scholarType || (category === 'old' ? 'Old scholar' : 'New scholar'),
+                    scholarStatus: account.scholarStatus || (category === 'inactive' ? 'Non-active' : category === 'old' ? 'Old scholar' : 'Active'),
+                    isNewThisTerm: false,
+                    importCategory: category,
+                    requirementsStatus: 'Complete'
+                  }
+                })),
+                activeTerm?.key
+              );
+            }
+          }, 'Importing...');
+          closeModal();
+          showToast(`Imported ${importResult.count} records. ${importResult.destination || excelImportDestinationLabel(importResult.category)}.`, 'success');
+          const detailRoute = { active: 'active', inactive: 'inactive', old: 'scholarships' }[importResult.category] || 'scholars';
+          adminDetail(detailRoute);
+          refresh();
+        } catch (err) {
+          showToast('Import failed: ' + (err.message || 'Unknown error'), 'error');
+        }
+      };
+    }
+  };
+
+  document.querySelectorAll('[data-open-import-excel]').forEach(btn => {
+    btn.onclick = () => openExcelImportModal({ mode: 'roster' });
   });
+
+  document.querySelectorAll('[data-import-new-archive]').forEach(btn => {
+    btn.onclick = () => {
+      const year = btn.dataset.archiveYear || getSelectedAcademicTerm()?.academicYear || '2026-2027';
+      openExcelImportModal({ mode: 'new-archive', academicYear: year });
+    };
+  });
+
+  document.querySelectorAll('[data-export-new-archive]').forEach(btn => {
+    btn.onclick = () => {
+      const year = getSelectedAcademicTerm()?.academicYear || '2026-2027';
+      const records = getNewScholarRecords(year);
+      if (!records.length) return showToast(`No New Scholars recorded for First Semester (${year}) yet.`, 'warning');
+      exportScholarsApi(records, `scholarhub_new_scholars_${year}.xlsx`);
+      showToast(`Exported ${records.length} New Scholars records.`, 'success');
+    };
+  });
+
+  document.querySelectorAll('[data-delete-new-archive]').forEach(btn => {
+    btn.onclick = () => {
+      const email = btn.dataset.deleteNewArchive;
+      const year = btn.dataset.archiveYear || getSelectedAcademicTerm()?.academicYear || '2026-2027';
+      openConfirmModal({
+        title: 'Remove New Scholar Record',
+        message: `Remove ${email} from First Semester (${year}) New Scholars archive?`,
+        details: 'This removes the record from the permanent New Scholars archive only.',
+        confirmText: 'Remove Record',
+        type: 'danger',
+        onConfirm: async () => {
+          try {
+            await deleteNewScholarArchiveRecord(email, year);
+            showToast('New Scholar record removed.', 'info');
+            adminNewScholarsArchive();
+          } catch (error) {
+            showToast(error.message || 'Could not remove record.', 'error');
+          }
+        }
+      });
+    };
+  });
+
+  const newArchiveSearch = document.querySelector('#new-archive-search');
+  const newArchiveSchoolFilter = document.querySelector('#new-archive-school-filter');
+  const filterNewArchiveRows = () => {
+    const q = (newArchiveSearch?.value || '').trim().toLowerCase();
+    const school = newArchiveSchoolFilter?.value || 'all';
+    document.querySelectorAll('.new-archive-row').forEach(row => {
+      const matchesSearch = !q || (row.dataset.search || '').includes(q);
+      const matchesSchool = school === 'all' || (row.dataset.school || '') === school;
+      row.hidden = !(matchesSearch && matchesSchool);
+    });
+  };
+  newArchiveSearch?.addEventListener('input', filterNewArchiveRows);
+  newArchiveSchoolFilter?.addEventListener('change', filterNewArchiveRows);
 
   document.querySelectorAll('[data-page]').forEach(button => {
     button.onclick = event => {
@@ -1112,24 +1194,6 @@ export const bind = () => {
     };
   });
 
-  const activeScholarCard = document.querySelector('[data-admin-detail="scholarships"]');
-  if (activeScholarCard) {
-    const h3 = activeScholarCard.querySelector('h3');
-    if (h3) h3.textContent = getScholarsByType('Old scholar').length;
-  }
-
-  const newScholarCard = document.querySelector('[data-admin-detail="scholars"]');
-  if (newScholarCard) {
-    const h3 = newScholarCard.querySelector('h3');
-    if (h3) h3.textContent = getScholarsByType('New scholar').length;
-  }
-
-  const inactiveScholarCard = document.querySelector('[data-admin-detail="inactive"]');
-  if (inactiveScholarCard) {
-    const h3 = inactiveScholarCard.querySelector('h3');
-    if (h3) h3.textContent = getInactiveScholars().length;
-  }
-
   const pendingReviewCard = document.querySelector('[data-admin-detail="review"]');
   if (pendingReviewCard) {
     const pendingRequests = getPendingHelpCenterRequests().length;
@@ -1535,6 +1599,7 @@ export const bind = () => {
       event.preventDefault();
       const detail = x.dataset.adminDetail;
       if (detail === 'scholarships') navigateTo('active-scholars');
+      else if (detail === 'new-archive') navigateTo('new-scholars');
       else if (detail === 'scholars') navigateTo('scholars');
       else if (detail === 'inactive') navigateTo('inactive-scholars');
       else if (detail === 'active-total') navigateTo('active-scholar-total');

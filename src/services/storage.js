@@ -2,6 +2,7 @@
 
 import { supabase, isMysqlBackend } from './supabase.js';
 import { schools } from '../config/constants.js';
+import { setNewScholarRecordsCache } from './newScholarRecords.js';
 
 let accountsCache = [];
 let scholarshipCatalog = [];
@@ -895,6 +896,7 @@ export const getWorkspaceSnapshotFingerprint = () => [
   localStorage.getItem('scholarHubRenewalDeadlines') || '',
   localStorage.getItem('scholarHubRenewalSchedules') || '',
   localStorage.getItem('scholarHubPendingExcelImports') || '',
+  localStorage.getItem('scholarHubNewScholarRecords') || '',
   String(accountsCache.length),
   String(applicationsCache.length),
   String(scholarshipCatalog.length)
@@ -916,9 +918,11 @@ export const loadCloudWorkspace = async (account, { force = true } = {}) => {
       ? [
           supabase.from('pending_scholar_imports').select('*').eq('status', 'Pending').order('created_at', { ascending: false }),
           supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-          supabase.from('scholar_term_records').select('*, profiles(email,name)')
+          supabase.from('scholar_term_records').select('*, profiles(email,name)'),
+          supabase.from('new_scholar_records').select('*').order('created_at', { ascending: false })
         ]
       : [
+          Promise.resolve({ data: null, error: null }),
           Promise.resolve({ data: null, error: null }),
           Promise.resolve({ data: null, error: null }),
           Promise.resolve({ data: null, error: null })
@@ -935,7 +939,8 @@ export const loadCloudWorkspace = async (account, { force = true } = {}) => {
       docsResult,
       pendingImportsResult,
       profilesResult,
-      termResult
+      termResult,
+      newScholarArchiveResult
     ] = await Promise.all([
       supabase.from('announcements').select('*').order('created_at', { ascending: true }),
       supabase.from('announcement_reactions').select('*'),
@@ -1107,6 +1112,10 @@ export const loadCloudWorkspace = async (account, { force = true } = {}) => {
         }
       } else if (termResult.error) {
         console.warn('Could not load semester roster history. Apply the academic term migration in Supabase.', termResult.error.message);
+      }
+
+      if (!newScholarArchiveResult.error && Array.isArray(newScholarArchiveResult.data)) {
+        setNewScholarRecordsCache(newScholarArchiveResult.data);
       }
     }
 
