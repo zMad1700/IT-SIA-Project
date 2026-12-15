@@ -97,7 +97,7 @@ export const registerForm = () => `<form class="modern-auth-form register-form-w
         <label>Sex</label>
         <div class="select-pill-wrapper">
           <select id="sex" class="pill-select" required>
-            <option value="" disabled selected>Choose sex</option>
+            <option value="" disabled selected>Sex</option>
             <option>Male</option>
             <option>Female</option>
           </select>
@@ -121,16 +121,6 @@ export const registerForm = () => `<form class="modern-auth-form register-form-w
               <span class="scholarship-choice-text">Not scholar</span>
             </span>
           </label>
-        </div>
-      </div>
-      <div class="modern-field" hidden>
-        <label>Scholar Type</label>
-        <div class="select-pill-wrapper">
-          <select id="scholar-type" class="pill-select" required>
-            <option value="" disabled selected>Choose scholar type</option>
-            <option>Old scholar</option>
-            <option>New scholar</option>
-          </select>
         </div>
       </div>
     </div>

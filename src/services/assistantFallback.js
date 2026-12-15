@@ -159,8 +159,8 @@ export const buildRegistrationFallbackReply = ({ question = '', issues = [] } = 
 
   if (/scholar|status|type|already|not scholar|old|new/i.test(q)) {
     return bisaya
-      ? 'Sa Scholarship Status: pilia ang "Already scholar" kung naa na ka sa official roster (pilia ang Old scholar kung continuing/graduate o New scholar kung bag-ong nadawat). Pilia ang "Not scholar" kung mag-apply pa lang ka. Note: Bisan unsay pilion, moagi pa gihapon ni sa approval sa Administrator.'
-      : 'Under Scholarship Status, choose "Already scholar" if you are already an official recipient (then pick Old scholar or New scholar), or choose "Not scholar" if you are applying as a new/non-scholar student. Note: Newly registered accounts start as Non-Scholar until an Administrator approves your requested status in Registered Accounts.';
+      ? 'Sa Scholarship Status: pilia ang "Already scholar" kung naa na ka sa official roster, o pilia ang "Not scholar" kung mag-apply pa lang ka. Note: Bisan unsay pilion, ang Administrator ang mo-approve ug mo-classify sa imong account sa Registered Accounts.'
+      : 'Under Scholarship Status, choose "Already scholar" if you are already an official recipient, or choose "Not scholar" if you are applying as a new/non-scholar student. Note: Newly registered accounts start as Non-Scholar until an Administrator approves and classifies your account in Registered Accounts.';
   }
 
   if (/password|confirm|forgot|reset|login|sign in|admin|lock/i.test(q)) {

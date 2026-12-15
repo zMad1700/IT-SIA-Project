@@ -3296,20 +3296,11 @@ export const bind = () => {
 
   const scholarshipStatusSelect = document.querySelector('#scholarship-status');
   const scholarshipStatusChoices = [...document.querySelectorAll('[name="scholarship-status-choice"]')];
-  const scholarTypeField = document.querySelector('#scholar-type')?.closest('.modern-field');
   const scholarshipClassificationRow = document.querySelector('.scholarship-classification-row');
   const syncScholarshipFields = () => {
     if (!scholarshipStatusSelect) return;
     scholarshipStatusSelect.value = scholarshipStatusChoices.find(choice => choice.checked)?.value || '';
-    const isScholar = scholarshipStatusSelect?.value === 'Scholar';
-    if (scholarTypeField) scholarTypeField.hidden = !isScholar;
-    scholarshipClassificationRow?.classList.toggle('has-scholar-type', isScholar);
-    const scholarTypeSelect = document.querySelector('#scholar-type');
-    if (scholarTypeSelect) {
-      scholarTypeSelect.required = isScholar;
-      scholarTypeSelect.disabled = !isScholar;
-      if (!isScholar) scholarTypeSelect.value = '';
-    }
+    scholarshipClassificationRow?.classList.remove('has-scholar-type');
     scholarshipStatusChoices.forEach(choice => {
       choice.closest('.scholarship-choice')?.classList.toggle('selected', choice.checked);
     });
@@ -3378,7 +3369,7 @@ export const bind = () => {
       year: yearLevel,
       course: document.querySelector('#course').value.trim(),
       scholarshipStatus: scholarshipStatusSelect?.value || 'Scholar',
-      scholarType: scholarshipStatusSelect?.value === 'Scholar' ? document.querySelector('#scholar-type').value : null,
+      scholarType: null,
       role: 'user',
       registeredAt: new Date().toISOString()
     };

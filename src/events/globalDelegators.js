@@ -107,7 +107,6 @@ export const collectRegistrationIssues = () => {
   if (valueOf('register-confirm-password') && valueOf('register-password') !== valueOf('register-confirm-password')) {
     add('password_confirmation', 'does_not_match');
   }
-  if (valueOf('scholarship-status') === 'Scholar' && !valueOf('scholar-type')) add('scholar_type', 'required');
   if (!form.querySelector('input[type="checkbox"]')?.checked) add('authenticity', 'not_confirmed');
   return issues;
 };
