@@ -11456,3 +11456,200 @@ body.dark #excel-import-category {
   font-size: 0.88rem;
   opacity: 0.78;
 }
+
+/* ==========================================================================
+   Hybrid Professional SaaS Visual & Alignment Polish
+   ========================================================================== */
+
+.dashboard-hero-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.dashboard-hero-header .hero-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dashboard-hero-header .hero-header-actions .pill-select,
+.dashboard-hero-header .hero-header-actions .secondary-pill-btn,
+.dashboard-hero-header .hero-header-actions .primary-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  height: 38px;
+  padding-top: 0;
+  padding-bottom: 0;
+  white-space: nowrap;
+}
+
+.dashboard-hero-header .academic-term-select-wrap {
+  min-width: 224px;
+}
+
+.stat-metric-value,
+.chart-big-number,
+.sidebar-badge-count,
+.notification-badge-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.modern-stat-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 164px;
+}
+
+.modern-stat-card:nth-child(1)::before { background: #3b82f6; }
+.modern-stat-card:nth-child(2)::before { background: #06b6d4; }
+.modern-stat-card:nth-child(3)::before { background: #10b981; }
+.modern-stat-card:nth-child(4)::before { background: #8b5cf6; }
+.modern-stat-card:nth-child(5)::before { background: #ef4444; }
+.modern-stat-card:nth-child(6)::before { background: #f59e0b; }
+
+.stat-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.total-scholar-select {
+  min-height: 32px;
+  height: 32px;
+}
+
+body.dark .modern-card,
+body.dark .modern-stat-card {
+  background: linear-gradient(180deg, rgba(24, 37, 58, 0.96), rgba(17, 28, 46, 0.98));
+  border-color: rgba(148, 163, 184, 0.16);
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.24);
+}
+
+body.dark .modern-stat-card:hover {
+  border-color: rgba(96, 165, 250, 0.36);
+  box-shadow: 0 14px 30px rgba(2, 6, 23, 0.34);
+}
+
+body.dark .stat-card-footer {
+  border-top-color: rgba(148, 163, 184, 0.14);
+}
+
+body.dark .dashboard-hero-header {
+  border-bottom-color: rgba(148, 163, 184, 0.16);
+}
+
+.table-control-bar {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.table-control-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.table-search-pill {
+  flex: 1 1 255px;
+  min-width: 245px;
+  max-width: 320px;
+  min-height: 38px;
+  height: 38px;
+}
+
+.table-control-actions .pill-select {
+  min-height: 38px;
+  height: 38px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.roster-bulk-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+}
+
+.roster-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.student-record-head {
+  min-height: 42px;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.student-record-row {
+  min-height: 54px;
+  padding: 10px 18px;
+  align-items: center;
+}
+
+.student-record-row .academic-edit-field,
+.student-record-row .record-select {
+  height: 34px;
+  min-height: 34px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+.status-actions-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.status-actions-cell .modern-icon-btn {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+}
+
+body.dark .modal-card-modern {
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
+}
+
+@media (max-width: 768px) {
+  .dashboard-hero-header {
+    align-items: stretch;
+  }
+
+  .dashboard-hero-header .hero-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .table-search-pill {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+  }
+}
