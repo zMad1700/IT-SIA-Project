@@ -922,6 +922,7 @@ export const getWorkspaceSnapshotFingerprint = () => [
   localStorage.getItem('scholarHubRenewalSchedules') || '',
   localStorage.getItem('scholarHubPendingExcelImports') || '',
   localStorage.getItem('scholarHubNewScholarRecords') || '',
+  localStorage.getItem('scholarHubAcademicTerms') || '',
   String(accountsCache.length),
   String(applicationsCache.length),
   String(scholarshipCatalog.length)
@@ -944,9 +945,11 @@ export const loadCloudWorkspace = async (account, { force = true } = {}) => {
           supabase.from('pending_scholar_imports').select('*').eq('status', 'Pending').order('created_at', { ascending: false }),
           supabase.from('profiles').select('*').order('created_at', { ascending: false }),
           supabase.from('scholar_term_records').select('*, profiles(email,name)'),
-          supabase.from('new_scholar_records').select('*').order('created_at', { ascending: false })
+          supabase.from('new_scholar_records').select('*').order('created_at', { ascending: false }),
+          supabase.from('academic_terms').select('*').order('created_at', { ascending: true })
         ]
       : [
+          Promise.resolve({ data: null, error: null }),
           Promise.resolve({ data: null, error: null }),
           Promise.resolve({ data: null, error: null }),
           Promise.resolve({ data: null, error: null }),
@@ -965,7 +968,8 @@ export const loadCloudWorkspace = async (account, { force = true } = {}) => {
       pendingImportsResult,
       profilesResult,
       termResult,
-      newScholarArchiveResult
+      newScholarArchiveResult,
+      academicTermsResult
     ] = await Promise.all([
       supabase.from('announcements').select('*').order('created_at', { ascending: true }),
       supabase.from('announcement_reactions').select('*'),
@@ -1144,10 +1148,15 @@ export const loadCloudWorkspace = async (account, { force = true } = {}) => {
         saveAccounts(getAccounts());
       }
 
-      if (!termResult.error && termResult.data) {
+      if ((!termResult.error && termResult.data) || (!academicTermsResult.error && academicTermsResult.data)) {
         try {
-          const { mergeCloudAcademicTermRecords, syncAcademicTermsToCloud } = await import('./academicTerms.js');
-          mergeCloudAcademicTermRecords(termResult.data);
+          const { mergeCloudAcademicTerms, mergeCloudAcademicTermRecords, syncAcademicTermsToCloud } = await import('./academicTerms.js');
+          if (!academicTermsResult.error && academicTermsResult.data) {
+            mergeCloudAcademicTerms(academicTermsResult.data);
+          }
+          if (!termResult.error && termResult.data) {
+            mergeCloudAcademicTermRecords(termResult.data);
+          }
           syncAcademicTermsToCloud();
         } catch (err) {
           console.warn('Could not merge semester roster history:', err);

@@ -65,7 +65,6 @@ const seedInitialTerm = accounts => {
   };
   const terms = [record];
   writeStore(terms);
-  localStorage.setItem(SELECTED_TERM_KEY, record.key);
   return terms;
 };
 
@@ -213,6 +212,23 @@ const syncCloudRecords = records => {
   });
 };
 
+const syncCloudTermMetadata = (terms = []) => {
+  if (!supabase || isMysqlBackend || !terms.length) return;
+  const rows = terms.map(term => ({
+    term_key: term.key || termKey(term),
+    academic_year: term.academicYear,
+    semester: term.semester,
+    fresh_start: Boolean(term.freshStart),
+    created_at: term.createdAt || new Date().toISOString()
+  }));
+  supabase
+    .from('academic_terms')
+    .upsert(rows, { onConflict: 'term_key' })
+    .then(({ error }) => {
+      if (error) console.warn('Could not sync academic term metadata:', error.message);
+    });
+};
+
 export const saveTermAccount = (account, patch, key = getSelectedAcademicTermKey()) =>
   saveTermAccounts([{ account, patch }], key);
 
@@ -298,6 +314,7 @@ export const createNextAcademicTerm = () => {
   terms.push(record);
   writeStore(terms);
   localStorage.setItem(SELECTED_TERM_KEY, key);
+  syncCloudTermMetadata(terms);
   return { term: record, alreadyExists: false };
 };
 
@@ -354,6 +371,30 @@ export const randomizeSelectedSecondSemester = () => {
     .filter(record => isPersistedStudentId(record.studentId))
     .map(record => toCloudRecord(term, record)));
   return { inactive: inactiveTarget, transfers };
+};
+
+export const mergeCloudAcademicTerms = rows => {
+  if (!Array.isArray(rows) || !rows.length) return;
+  const terms = getAcademicTerms();
+  rows.forEach(row => {
+    if (!row?.academic_year || !row?.semester) return;
+    const key = row.term_key || termKey({ academicYear: row.academic_year, semester: row.semester });
+    const existing = terms.find(item => item.key === key);
+    if (!existing) {
+      terms.push({
+        academicYear: row.academic_year,
+        semester: row.semester,
+        key,
+        freshStart: Boolean(row.fresh_start),
+        createdAt: row.created_at || new Date().toISOString(),
+        records: []
+      });
+    } else if (row.fresh_start && !existing.freshStart && !(existing.records || []).length) {
+      existing.freshStart = true;
+      if (row.created_at) existing.createdAt = row.created_at;
+    }
+  });
+  writeStore(terms);
 };
 
 export const mergeCloudAcademicTermRecords = rows => {
@@ -417,7 +458,9 @@ export const reconcileAcademicTermStudentId = (email, studentId, account) => {
 };
 
 export const syncAcademicTermsToCloud = () => {
-  const records = getAcademicTerms().flatMap(term => term.records
+  const terms = getAcademicTerms();
+  syncCloudTermMetadata(terms);
+  const records = terms.flatMap(term => term.records
     .filter(item => isPersistedStudentId(item.studentId))
     .map(item => toCloudRecord(term, item)));
   syncCloudRecords(records);
