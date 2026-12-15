@@ -201,7 +201,6 @@ export const adminDashboard = () => {
 
   const schedules = getRenewalSchedules();
   const selectedTerm = getSelectedAcademicTerm();
-  const semesterRandomized = Boolean(selectedTerm?.records?.some(record => record.randomizedForDemo));
   const availableTerms = getAcademicTerms();
   const termRoster = getTermRoster(getAccounts());
   const oldAccounts = termRoster.filter(account => isExcelImportVisibleInCategory(account, 'old') && account.scholarStatus === 'Old scholar');
@@ -337,10 +336,6 @@ export const adminDashboard = () => {
               ${icon('calendar-plus', 15)}
               <span>Start Next Semester</span>
             </button>
-            ${selectedTerm?.semester === 'Second Semester' && !semesterRandomized ? `<button class="secondary-pill-btn" type="button" data-randomize-semester title="Create a one-time demo variation for active status and school distribution">
-              ${icon('shuffle', 15)}
-              <span>Randomize Semester</span>
-            </button>` : ''}
           </div>
         </section>
 
