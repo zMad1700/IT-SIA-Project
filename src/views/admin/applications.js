@@ -10,16 +10,17 @@ import { accountYearLevel } from '../../services/auth.js';
 import { sidebar, topbar } from '../../components/layout.js';
 import { refresh } from '../../events.js';
 
-const filters = ['All', 'Submitted', 'Under review', 'Approved', 'Rejected'];
+const filters = ['All', 'Submitted', 'Under review', 'Draft', 'Approved', 'Rejected'];
 
 const statusClass = status => {
   if (status === 'Approved') return 'status-pill-done';
   if (status === 'Rejected') return 'status-pill-danger';
   if (status === 'Under review') return 'status-pill-info';
+  if (status === 'Draft') return 'status-pill-warning';
   return 'status-pill-pending';
 };
 
-const statusLabel = status => (status === 'Under review' ? 'Under Review' : status);
+const statusLabel = status => (status === 'Under review' ? 'Under Review' : status === 'Draft' ? 'Resubmission' : status);
 
 export const adminApplicationsPage = () => {
   const app = document.querySelector('#app');

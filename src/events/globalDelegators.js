@@ -144,29 +144,6 @@ const appendAssistantMessage = (container, content, kind) => {
   return message;
 };
 
-const reviewRegistrationForm = async button => {
-  const issues = collectRegistrationIssues();
-  if (!issues.length) {
-    showRegistrationFeedback('The required fields pass the basic checks. Please review your details before creating the account.', 'success');
-    return;
-  }
-  const descriptions = issues.map(issue => `${registrationIssueLabels[issue.field]}: ${issue.reason.replaceAll('_', ' ')}`).join('; ');
-  button.disabled = true;
-  button.querySelector('span').textContent = 'Reviewing fields...';
-  try {
-    const answer = await askRegistrationAssistant({
-      question: 'Explain how to correct these registration fields. Do not ask me to send the actual values.',
-      issues
-    });
-    showRegistrationFeedback(answer, 'warning');
-  } catch (error) {
-    showRegistrationFeedback(`Found: ${descriptions}. ${error.message || 'Use Help with this form for guidance.'}`, 'warning');
-  } finally {
-    button.disabled = false;
-    button.querySelector('span').textContent = 'Review form with AI';
-  }
-};
-
 const toggleAssistantWidget = (target, open) => {
   for (const config of ASSISTANT_WIDGETS) {
     const trigger = target?.closest?.(open ? config.toggle : config.close);
@@ -231,12 +208,6 @@ if (!window._scholarHubGlobalDelegatorsBound) {
   document.addEventListener('click', async event => {
     if (toggleAssistantWidget(event.target, true)) return;
     if (toggleAssistantWidget(event.target, false)) return;
-
-    const reviewButton = event.target?.closest?.('[data-registration-review]');
-    if (reviewButton) {
-      await reviewRegistrationForm(reviewButton);
-      return;
-    }
 
     const logoutButton = event.target?.closest?.('.logout');
     if (!logoutButton) return;

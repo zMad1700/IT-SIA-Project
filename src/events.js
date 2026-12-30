@@ -1656,9 +1656,12 @@ export const bind = () => {
       }
 
       try {
+        const activeTerm = getSelectedAcademicTerm();
         await uploadRenewalDocument({
           file,
           docType,
+          academicYear: activeTerm?.academicYear,
+          semester: activeTerm?.semester,
           user
         });
         let documents = {};
@@ -3493,16 +3496,25 @@ export const bind = () => {
     if (loginEmailInput) loginEmailInput.value = email;
   });
 
-  document.querySelector('#forgot-submit-ticket-btn')?.addEventListener('click', () => {
+  document.querySelector('#forgot-submit-ticket-btn')?.addEventListener('click', async () => {
     const email = document.querySelector('#forgot-email')?.value.trim().toLowerCase() || '';
     const phone = document.querySelector('#forgot-phone')?.value.trim() || '';
     if (!email || !email.includes('@')) {
       return showAuthMessage('Please enter your registered student email address above first.');
     }
 
+    if (isMysqlBackend) {
+      const { error } = await supabase.auth.submitRecoveryTicket({ email, phone });
+      if (error) return showAuthMessage(`Could not submit recovery ticket: ${error.message}`);
+      clearAuthMessage();
+      showAuthMessage('A password recovery ticket has been sent to the scholarship office. An administrator will assist you.', 'success');
+      return authView('login');
+    }
+
     const accounts = getAccounts();
     const account = accounts.find(a => a.email.toLowerCase() === email);
     const requests = getHelpRequests();
+    const now = new Date().toISOString();
     const newTicket = {
       id: Date.now(),
       source: 'account-recovery',
@@ -3512,13 +3524,13 @@ export const bind = () => {
       status: 'Pending',
       userEmail: email,
       studentName: account?.name || 'Student Scholar',
-      createdAt: new Date().toISOString(),
+      createdAt: now,
       thread: [
         {
           sender: 'student',
           senderName: account?.name || 'Student Scholar',
-          message: `Hello Coordinator, I cannot access my account and need assistance with password recovery for ${email}.`,
-          timestamp: new Date().toISOString()
+          text: `Hello Coordinator, I cannot access my account and need assistance with password recovery for ${email}.`,
+          createdAt: now
         }
       ]
     };

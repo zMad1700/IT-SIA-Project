@@ -3,7 +3,7 @@
 import { icon, escapeHtml, userAvatar, sanitizeMediaUrl } from '../utils/dom.js';
 import { schools } from '../config/constants.js';
 import { supabase, isMysqlBackend } from '../services/supabase.js';
-import { getAccounts, saveAccounts } from '../services/storage.js';
+import { getAccounts, saveAccounts, loadCloudWorkspace } from '../services/storage.js';
 import { getCurrentUser, hashPassword, profileFields } from '../services/auth.js';
 import { saveTermAccount } from '../services/academicTerms.js';
 import { navigateTo } from '../router.js';
@@ -183,11 +183,18 @@ export const openAddScholarModal = () => {
     };
 
     if (isMysqlBackend) {
-      const { error } = await supabase.auth.admin.createUser({ email, password: modal.querySelector('#add-password').value, user_metadata: profileFields(account) });
+      const { data, error } = await supabase.auth.admin.createUser({ email, password: modal.querySelector('#add-password').value, user_metadata: profileFields(account) });
       if (error) return showToast(`Could not add scholar: ${error.message}`, 'error');
+      const createdAccount = { ...account, id: data?.user?.id || account.id };
+      saveTermAccount(createdAccount, { isNewThisTerm: false });
+      try {
+        await loadCloudWorkspace(getCurrentUser(), { force: true });
+      } catch (syncError) {
+        console.warn('Scholar created in MySQL, but workspace refresh failed:', syncError);
+      }
       close();
       showToast(`Scholar ${account.name} was added to MySQL. Give them the temporary password securely.`, 'success');
-      navigateTo('active-scholars');
+      navigateTo('active-scholar-total');
       return;
     }
 
@@ -197,8 +204,16 @@ export const openAddScholarModal = () => {
         options: { shouldCreateUser: true, data: profileFields(account) }
       });
       if (error) return showToast(`Could not send invitation: ${error.message}`, 'error');
+      saveTermAccount(account, { isNewThisTerm: false });
+      try {
+        await loadCloudWorkspace(getCurrentUser(), { force: true });
+      } catch (syncError) {
+        console.warn('Invitation sent, but workspace refresh failed:', syncError);
+      }
       close();
-      return showToast(`Invitation sent to ${email}. The scholar can use the secure link to access ScholarHub.`, 'success');
+      showToast(`Invitation sent to ${email}. The scholar has been added to the active roster.`, 'success');
+      navigateTo('active-scholar-total');
+      return;
     }
 
     const accounts = getAccounts();
@@ -206,10 +221,10 @@ export const openAddScholarModal = () => {
     account.password = await hashPassword(modal.querySelector('#add-password').value);
     accounts.push(account);
     saveAccounts(accounts);
-    saveTermAccount(account, { isNewThisTerm: account.scholarType === 'New scholar' });
+    saveTermAccount(account, { isNewThisTerm: false });
     close();
     showToast(`Scholar ${account.name} added to official roster successfully.`, 'success');
-    navigateTo('active-scholars');
+    navigateTo('active-scholar-total');
   });
 };
 

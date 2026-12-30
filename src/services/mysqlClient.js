@@ -68,7 +68,8 @@ const mysqlClient = {
     signOut: async () => { try { await request('auth/logout', { method: 'POST', body: '{}' }); return { error: null }; } catch (error) { return { error }; } },
     updateUser: async attributes => { try { const result = await request('auth/update', { method: 'POST', body: JSON.stringify(attributes) }); return { data: result, error: null }; } catch (error) { return { data: null, error: { message: error.message } }; } },
     resetPasswordForEmail: async email => ({ error: { message: `Password recovery email is not configured on local XAMPP. Use the recovery form with your registered phone number for ${email}.` } }),
-    resetPasswordByContact: async ({ email, phone, password }) => { try { await request('auth/reset-password', { method: 'POST', body: JSON.stringify({ email, phone, password }) }); return { error: null }; } catch (error) { return { error: { message: error.message } }; } }
+    resetPasswordByContact: async ({ email, phone, password }) => { try { await request('auth/reset-password', { method: 'POST', body: JSON.stringify({ email, phone, password }) }); return { error: null }; } catch (error) { return { error: { message: error.message } }; } },
+    submitRecoveryTicket: async ({ email, phone }) => { try { await request('auth/recovery-ticket', { method: 'POST', body: JSON.stringify({ email, phone }) }); return { error: null }; } catch (error) { return { error: { message: error.message } }; } }
   },
   storage: {
     from: bucket => ({

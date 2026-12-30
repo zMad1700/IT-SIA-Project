@@ -1,5 +1,6 @@
 import { supabase, cloudReady } from './supabase.js';
 import { getAccounts, saveAccounts, getRenewalDocs, saveRenewalDocs, addNotification } from './storage.js';
+import { getSelectedAcademicTerm } from './academicTerms.js';
 import { broadcastLocalEvent } from './realtime.js';
 
 export const MANDATORY_DOCUMENTS = [
@@ -68,10 +69,13 @@ export const formatFileSize = bytes => {
 export const uploadRenewalDocument = async ({
   file,
   docType,
-  academicYear = '2026-2027',
-  semester = '1st Semester',
+  academicYear,
+  semester,
   user
 }) => {
+  const activeTerm = getSelectedAcademicTerm();
+  academicYear = academicYear || activeTerm?.academicYear || '2026-2027';
+  semester = semester || activeTerm?.semester || 'First Semester';
   if (!file) throw new Error('No file provided for upload.');
   const fileValidationMessage = validateRenewalDocumentFile(file);
   if (fileValidationMessage) throw new Error(fileValidationMessage);
@@ -339,11 +343,12 @@ export const reviewRenewalDocument = async ({
   const targetDoc = allDocs[index];
 
   // 1. Atomic Cloud Transaction via RPC (updates renewal_documents, profiles.requirements_status, and notifications)
-  const isCloudDoc = cloudReady() && typeof docId === 'number';
+  const numericDocId = /^\d+$/.test(String(docId || '')) ? Number(docId) : null;
+  const isCloudDoc = cloudReady() && numericDocId !== null;
   let cloudRequirementsStatus = null;
   if (isCloudDoc) {
     const { data: rpcResult, error } = await supabase.rpc('rpc_review_renewal_document', {
-      p_doc_id: docId,
+      p_doc_id: numericDocId,
       p_status: status,
       p_reviewer_notes: reviewerNotes || null
     });
@@ -429,8 +434,9 @@ export const deleteRenewalDocument = async ({ docId, user }) => {
   }
 
   // Cloud deletion
-  if (cloudReady() && typeof docId === 'number') {
-    const { error } = await supabase.from('renewal_documents').delete().eq('id', docId);
+  const numericDocId = /^\d+$/.test(String(docId || '')) ? Number(docId) : null;
+  if (cloudReady() && numericDocId !== null) {
+    const { error } = await supabase.from('renewal_documents').delete().eq('id', numericDocId);
     if (error) throw new Error(`Could not delete cloud document: ${error.message}`);
     if (targetDoc.file_url && !/^(data:|blob:)/i.test(targetDoc.file_url)) {
       const { error: fileError } = await supabase.storage.from('renewal-documents').remove([targetDoc.file_url]);
