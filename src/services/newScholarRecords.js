@@ -1,4 +1,4 @@
-import { supabase, cloudReady, isMysqlBackend } from './supabase.js';
+import { supabase, cloudReady } from './supabase.js';
 import { getCurrentUser } from './auth.js';
 
 const ARCHIVE_STORE_KEY = 'scholarHubNewScholarRecords';
@@ -95,32 +95,27 @@ export const importNewScholarArchiveRows = async (parsedRows = [], academicYear,
     throw new Error(`All rows in this file are already recorded under First Semester (${academicYear}) New Scholars.`);
   }
 
-  let savedRows = prepared;
-  if (!isMysqlBackend) {
-    if (!cloudReady() || !supabase) {
-      throw new Error('Sign in as an administrator with Supabase connected before importing.');
-    }
-    const persisted = [];
-    const batchSize = 50;
-    for (let offset = 0; offset < prepared.length; offset += batchSize) {
-      const chunk = prepared.slice(offset, offset + batchSize);
-      const { data, error } = await supabase
-        .from('new_scholar_records')
-        .upsert(chunk, { onConflict: 'academic_year,email' })
-        .select('*');
-      if (error) {
-        if (/new_scholar_records/i.test(error.message)) {
-          throw new Error('Supabase table `new_scholar_records` does not exist yet. Run `supabase/migrations/20261215_new_scholar_records.sql` in Supabase SQL Editor first.');
-        }
-        throw new Error(`Could not save batch to Supabase: ${error.message}`);
-      }
-      persisted.push(...(data || chunk));
-      onProgress?.(Math.min(offset + chunk.length, prepared.length), prepared.length);
-    }
-    savedRows = persisted;
-  } else {
-    onProgress?.(prepared.length, prepared.length);
+  if (!cloudReady() || !supabase) {
+    throw new Error('Sign in as an administrator with a connected database before importing.');
   }
+  const persisted = [];
+  const batchSize = 50;
+  for (let offset = 0; offset < prepared.length; offset += batchSize) {
+    const chunk = prepared.slice(offset, offset + batchSize);
+    const { data, error } = await supabase
+      .from('new_scholar_records')
+      .upsert(chunk, { onConflict: 'academic_year,email' })
+      .select('*');
+    if (error) {
+      if (/new_scholar_records/i.test(error.message)) {
+        throw new Error('Database table `new_scholar_records` does not exist yet. Run `supabase/migrations/20261215_new_scholar_records.sql` (or restart PHP API for MySQL) first.');
+      }
+      throw new Error(`Could not save batch to database: ${error.message}`);
+    }
+    persisted.push(...(data && data.length ? data : chunk));
+    onProgress?.(Math.min(offset + chunk.length, prepared.length), prepared.length);
+  }
+  const savedRows = persisted;
 
   const normalized = savedRows.map(normalizeArchiveRow);
   const existing = readArchiveStore();
@@ -135,13 +130,13 @@ export const deleteNewScholarArchiveRecord = async (email, academicYear) => {
   const normalizedEmail = String(email || '').trim().toLowerCase();
   if (!normalizedEmail || !academicYear) return false;
 
-  if (!isMysqlBackend && cloudReady() && supabase) {
+  if (cloudReady() && supabase) {
     const { error } = await supabase
       .from('new_scholar_records')
       .delete()
       .eq('academic_year', academicYear)
       .eq('email', normalizedEmail);
-    if (error) throw new Error(`Could not remove record from Supabase: ${error.message}`);
+    if (error) throw new Error(`Could not remove record from database: ${error.message}`);
   }
 
   const remaining = readArchiveStore().filter(

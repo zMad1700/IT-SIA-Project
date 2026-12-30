@@ -469,6 +469,54 @@ CREATE TABLE `users` (
   CONSTRAINT `users_school_id_foreign` FOREIGN KEY (`school_id`) REFERENCES `schools` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB AUTO_INCREMENT=25 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `academic_terms`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `academic_terms` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `term_key` varchar(120) NOT NULL,
+  `academic_year` varchar(32) NOT NULL,
+  `semester` varchar(40) NOT NULL,
+  `fresh_start` tinyint(1) NOT NULL DEFAULT 1,
+  `created_by` bigint(20) unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `academic_terms_term_key_unique` (`term_key`),
+  KEY `academic_terms_year_sem_idx` (`academic_year`,`semester`),
+  CONSTRAINT `academic_terms_created_by_foreign` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `new_scholar_records`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `new_scholar_records` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `academic_year` varchar(32) NOT NULL,
+  `semester` varchar(40) NOT NULL DEFAULT 'First Semester',
+  `email` varchar(255) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `first_name` varchar(255) DEFAULT NULL,
+  `middle_name` varchar(255) DEFAULT NULL,
+  `last_name` varchar(255) DEFAULT NULL,
+  `phone` varchar(40) DEFAULT NULL,
+  `sex` varchar(30) DEFAULT NULL,
+  `purok` varchar(255) DEFAULT NULL,
+  `barangay` varchar(255) DEFAULT NULL,
+  `municipality` varchar(255) DEFAULT NULL,
+  `school` varchar(255) DEFAULT NULL,
+  `course` varchar(255) DEFAULT NULL,
+  `year_level` varchar(255) DEFAULT NULL,
+  `imported_by` bigint(20) unsigned DEFAULT NULL,
+  `imported_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `new_scholar_records_year_email_unique` (`academic_year`,`email`),
+  KEY `new_scholar_records_year_idx` (`academic_year`),
+  CONSTRAINT `new_scholar_records_imported_by_foreign` FOREIGN KEY (`imported_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

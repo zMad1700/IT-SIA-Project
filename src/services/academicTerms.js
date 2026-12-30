@@ -213,7 +213,7 @@ const syncCloudRecords = records => {
 };
 
 const syncCloudTermMetadata = (terms = []) => {
-  if (!supabase || isMysqlBackend || !terms.length) return;
+  if (!supabase || !terms.length) return;
   const rows = terms.map(term => ({
     term_key: term.key || termKey(term),
     academic_year: term.academicYear,

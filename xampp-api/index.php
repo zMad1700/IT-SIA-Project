@@ -55,6 +55,46 @@ function body(): array {
     $data = json_decode(file_get_contents('php://input') ?: '{}', true);
     return is_array($data) ? $data : [];
 }
+function ensureExtendedMysqlTables(PDO $pdo): void {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `academic_terms` (
+        `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        `term_key` varchar(120) NOT NULL,
+        `academic_year` varchar(32) NOT NULL,
+        `semester` varchar(40) NOT NULL,
+        `fresh_start` tinyint(1) NOT NULL DEFAULT 1,
+        `created_by` bigint(20) unsigned DEFAULT NULL,
+        `created_at` timestamp NULL DEFAULT NULL,
+        `updated_at` timestamp NULL DEFAULT NULL,
+        PRIMARY KEY (`id`),
+        UNIQUE KEY `academic_terms_term_key_unique` (`term_key`),
+        KEY `academic_terms_year_sem_idx` (`academic_year`,`semester`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `new_scholar_records` (
+        `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        `academic_year` varchar(32) NOT NULL,
+        `semester` varchar(40) NOT NULL DEFAULT 'First Semester',
+        `email` varchar(255) NOT NULL,
+        `name` varchar(255) NOT NULL,
+        `first_name` varchar(255) DEFAULT NULL,
+        `middle_name` varchar(255) DEFAULT NULL,
+        `last_name` varchar(255) DEFAULT NULL,
+        `phone` varchar(40) DEFAULT NULL,
+        `sex` varchar(30) DEFAULT NULL,
+        `purok` varchar(255) DEFAULT NULL,
+        `barangay` varchar(255) DEFAULT NULL,
+        `municipality` varchar(255) DEFAULT NULL,
+        `school` varchar(255) DEFAULT NULL,
+        `course` varchar(255) DEFAULT NULL,
+        `year_level` varchar(255) DEFAULT NULL,
+        `imported_by` bigint(20) unsigned DEFAULT NULL,
+        `imported_at` datetime NOT NULL DEFAULT current_timestamp(),
+        `created_at` timestamp NULL DEFAULT NULL,
+        `updated_at` timestamp NULL DEFAULT NULL,
+        PRIMARY KEY (`id`),
+        UNIQUE KEY `new_scholar_records_year_email_unique` (`academic_year`,`email`),
+        KEY `new_scholar_records_year_idx` (`academic_year`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
 function db(): PDO {
     static $pdo;
     if (!$pdo) {
@@ -68,6 +108,7 @@ function db(): PDO {
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false
         ]);
+        ensureExtendedMysqlTables($pdo);
     }
     return $pdo;
 }
@@ -121,7 +162,8 @@ function tableMap(string $table): string {
         'application_requirements'=>'application_requirements', 'announcements'=>'announcements',
         'announcement_reactions'=>'announcement_reactions', 'renewal_schedules'=>'renewal_schedules',
         'renewal_documents'=>'renewal_documents', 'scholar_term_records'=>'scholar_term_records',
-        'help_requests'=>'help_requests', 'pending_scholar_imports'=>'pending_scholar_imports'
+        'help_requests'=>'help_requests', 'pending_scholar_imports'=>'pending_scholar_imports',
+        'academic_terms'=>'academic_terms', 'new_scholar_records'=>'new_scholar_records'
     ];
     if (!isset($map[$table])) respond(['error' => 'Unknown data collection: '.$table], 400);
     return $map[$table];
@@ -169,6 +211,10 @@ function valueForField(string $table, string $field, mixed $value): mixed {
     if (in_array($table,['scholar_term_records','pending_scholar_imports'],true) && $field === 'school') {
         if (!$value) return null;
         $stmt = db()->prepare('SELECT id FROM schools WHERE name=?'); $stmt->execute([$value]); return $stmt->fetchColumn() ?: null;
+    }
+    if (is_bool($value)) return $value ? 1 : 0;
+    if (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/', $value)) {
+        try { return (new DateTimeImmutable($value))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'); } catch (Throwable) {}
     }
     return $value;
 }
@@ -305,7 +351,8 @@ function queryEndpoint(): never {
             if ($action==='upsert' && !empty($input['conflict'])) {
                 $conflicts=array_map(fn($c)=>'`'.fieldMap($table,trim($c)).'`',explode(',',$input['conflict']));
                 $updates=[]; foreach($colNames as $c) if(!in_array('`'.$c.'`',$conflicts,true)) $updates[]='`'.$c.'`=VALUES(`'.$c.'`)';
-                $sql='INSERT INTO `'.$physical.'` ('.implode(',',$quoted).') VALUES ('.implode(',',array_fill(0,count($clean),'?')).') ON DUPLICATE KEY UPDATE '.($updates?implode(',',$updates):'id=LAST_INSERT_ID(id)');
+                $updates[]='`id`=LAST_INSERT_ID(`id`)';
+                $sql='INSERT INTO `'.$physical.'` ('.implode(',',$quoted).') VALUES ('.implode(',',array_fill(0,count($clean),'?')).') ON DUPLICATE KEY UPDATE '.implode(',',$updates);
             } else $sql='INSERT INTO `'.$physical.'` ('.implode(',',$quoted).') VALUES ('.implode(',',array_fill(0,count($clean),'?')).')';
             $stmt=$pdo->prepare($sql); $stmt->execute(array_values($clean));
             $id=(int)$pdo->lastInsertId();
@@ -436,22 +483,29 @@ function rpcEndpoint(): never {
                 $yearLevel=$category==='old'?'Graduated':null;
                 $importedAt=gmdate('Y-m-d H:i:s');$availableAt=$importedAt;$saved=[];
                 $schoolLookup=$pdo->prepare('SELECT id FROM schools WHERE name=?');
-                $userCheck=$pdo->prepare('SELECT id FROM users WHERE LOWER(email)=LOWER(?) LIMIT 1');
+                $userCheck=$pdo->prepare('SELECT id, role FROM users WHERE LOWER(email)=LOWER(?) LIMIT 1');
                 $insert=$pdo->prepare('INSERT INTO users (name,email,password,role,first_name,middle_name,last_name,phone,sex,purok,barangay,municipality,school_id,year_level,course,graduated_at,import_category,imported_at,scholar_type,requirements_status,scholar_status,added_by_admin,created_at,updated_at) VALUES (?,?,?,\'user\',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'Complete\',?,1,?,?)');
-                $termInsert=$pdo->prepare('INSERT INTO scholar_term_records (student_id,academic_year,semester,school_id,year_level,course,scholar_type,is_new_this_term,scholar_status,requirements_status,graduated_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $updateExisting=$pdo->prepare('UPDATE users SET name=?,first_name=?,middle_name=?,last_name=?,phone=?,sex=?,purok=?,barangay=?,municipality=?,school_id=?,year_level=?,course=?,graduated_at=?,import_category=?,imported_at=?,scholar_type=?,requirements_status=\'Complete\',scholar_status=?,added_by_admin=1,updated_at=? WHERE id=?');
+                $termInsert=$pdo->prepare('INSERT INTO scholar_term_records (student_id,academic_year,semester,school_id,year_level,course,scholar_type,is_new_this_term,scholar_status,requirements_status,graduated_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE school_id=VALUES(school_id),year_level=VALUES(year_level),course=VALUES(course),scholar_type=VALUES(scholar_type),is_new_this_term=VALUES(is_new_this_term),scholar_status=VALUES(scholar_status),requirements_status=VALUES(requirements_status),graduated_at=VALUES(graduated_at),updated_at=VALUES(updated_at)');
                 foreach($rows as $row){
                     if(!is_array($row))throw new RuntimeException('An imported spreadsheet row is invalid.');
                     $email=strtolower(trim((string)($row['email']??'')));$name=trim((string)($row['name']??''));
                     if(!filter_var($email,FILTER_VALIDATE_EMAIL)||$name==='')throw new RuntimeException('Each imported row needs a valid email and name.');
-                    $userCheck->execute([$email]);if($userCheck->fetchColumn())throw new RuntimeException('Email '.$email.' already exists in the account roster.');
+                    $userCheck->execute([$email]);$existingUser=$userCheck->fetch();
+                    if($existingUser && ($existingUser['role']??'')==='admin')throw new RuntimeException('Email '.$email.' belongs to an administrator account.');
                     $schoolName=trim((string)($row['school']??''));$schoolLookup->execute([$schoolName]);$schoolId=$schoolLookup->fetchColumn();
                     if(!$schoolId)throw new RuntimeException('Unknown school "'.$schoolName.'". Import the reference school list or fix the spreadsheet.');
                     $graduatedAt=trim((string)($row['graduated_at']??''));
                     if($graduatedAt!==''&&!preg_match('/^\d{4}-\d{2}-\d{2}$/',$graduatedAt))throw new RuntimeException('Graduation dates must use YYYY-MM-DD format.');
                     $studentYear=$category==='old'?'Graduated':trim((string)($row['year_level']??''));
                     $t=now();
-                    $insert->execute([$name,$email,password_hash(bin2hex(random_bytes(32)),PASSWORD_DEFAULT),$row['first_name']??null,$row['middle_name']??null,$row['last_name']??null,$row['phone']??null,$row['sex']??null,$row['purok']??null,$row['barangay']??null,$row['municipality']??null,$schoolId,$studentYear?:$yearLevel,$row['course']??null,$graduatedAt?:null,$category,$importedAt,$type,$status,$t,$t]);
-                    $studentId=(int)$pdo->lastInsertId();
+                    if($existingUser && !empty($existingUser['id'])){
+                        $studentId=(int)$existingUser['id'];
+                        $updateExisting->execute([$name,$row['first_name']??null,$row['middle_name']??null,$row['last_name']??null,$row['phone']??null,$row['sex']??null,$row['purok']??null,$row['barangay']??null,$row['municipality']??null,$schoolId,$studentYear?:$yearLevel,$row['course']??null,$graduatedAt?:null,$category,$importedAt,$type,$status,$t,$studentId]);
+                    } else {
+                        $insert->execute([$name,$email,password_hash(bin2hex(random_bytes(32)),PASSWORD_DEFAULT),$row['first_name']??null,$row['middle_name']??null,$row['last_name']??null,$row['phone']??null,$row['sex']??null,$row['purok']??null,$row['barangay']??null,$row['municipality']??null,$schoolId,$studentYear?:$yearLevel,$row['course']??null,$graduatedAt?:null,$category,$importedAt,$type,$status,$t,$t]);
+                        $studentId=(int)$pdo->lastInsertId();
+                    }
                     $termInsert->execute([$studentId,$academicYear,$semester,$schoolId,$studentYear?:null,$row['course']??null,$type,(int)($category==='new'),$status,'Complete',$graduatedAt?:null,$t,$t]);
                     $q=$pdo->prepare('SELECT users.*,schools.name AS school FROM users LEFT JOIN schools ON schools.id=users.school_id WHERE users.id=?');$q->execute([$studentId]);
                     $saved[]=profile($q->fetch());

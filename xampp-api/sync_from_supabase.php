@@ -150,6 +150,45 @@ ensureSyncColumn($pdo, 'help_requests', 'supabase_id', 'BIGINT UNSIGNED NULL UNI
 ensureSyncColumn($pdo, 'user_notifications', 'supabase_id', 'VARCHAR(64) NULL UNIQUE');
 ensureSyncColumn($pdo, 'pending_scholar_imports', 'supabase_id', 'BIGINT UNSIGNED NULL UNIQUE');
 
+$pdo->exec("CREATE TABLE IF NOT EXISTS `academic_terms` (
+    `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+    `term_key` varchar(120) NOT NULL,
+    `academic_year` varchar(32) NOT NULL,
+    `semester` varchar(40) NOT NULL,
+    `fresh_start` tinyint(1) NOT NULL DEFAULT 1,
+    `created_by` bigint(20) unsigned DEFAULT NULL,
+    `created_at` timestamp NULL DEFAULT NULL,
+    `updated_at` timestamp NULL DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `academic_terms_term_key_unique` (`term_key`),
+    KEY `academic_terms_year_sem_idx` (`academic_year`,`semester`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+$pdo->exec("CREATE TABLE IF NOT EXISTS `new_scholar_records` (
+    `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+    `academic_year` varchar(32) NOT NULL,
+    `semester` varchar(40) NOT NULL DEFAULT 'First Semester',
+    `email` varchar(255) NOT NULL,
+    `name` varchar(255) NOT NULL,
+    `first_name` varchar(255) DEFAULT NULL,
+    `middle_name` varchar(255) DEFAULT NULL,
+    `last_name` varchar(255) DEFAULT NULL,
+    `phone` varchar(40) DEFAULT NULL,
+    `sex` varchar(30) DEFAULT NULL,
+    `purok` varchar(255) DEFAULT NULL,
+    `barangay` varchar(255) DEFAULT NULL,
+    `municipality` varchar(255) DEFAULT NULL,
+    `school` varchar(255) DEFAULT NULL,
+    `course` varchar(255) DEFAULT NULL,
+    `year_level` varchar(255) DEFAULT NULL,
+    `imported_by` bigint(20) unsigned DEFAULT NULL,
+    `imported_at` datetime NOT NULL DEFAULT current_timestamp(),
+    `created_at` timestamp NULL DEFAULT NULL,
+    `updated_at` timestamp NULL DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `new_scholar_records_year_email_unique` (`academic_year`,`email`),
+    KEY `new_scholar_records_year_idx` (`academic_year`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
 try {
     $schools = fetchSupabaseTable($supabaseUrl, $serviceKey, 'schools', 'id.asc');
     $profiles = fetchSupabaseTable($supabaseUrl, $serviceKey, 'profiles', 'created_at.asc');
@@ -163,6 +202,8 @@ try {
     $termRecords = fetchSupabaseTable($supabaseUrl, $serviceKey, 'scholar_term_records', 'id.asc');
     $notifications = fetchSupabaseTable($supabaseUrl, $serviceKey, 'notifications', 'created_at.asc');
     $pendingImports = fetchSupabaseTable($supabaseUrl, $serviceKey, 'pending_scholar_imports', 'id.asc');
+    try { $academicTerms = fetchSupabaseTable($supabaseUrl, $serviceKey, 'academic_terms', 'created_at.asc'); } catch (Throwable) { $academicTerms = []; }
+    try { $newScholarRecords = fetchSupabaseTable($supabaseUrl, $serviceKey, 'new_scholar_records', 'id.asc'); } catch (Throwable) { $newScholarRecords = []; }
 } catch (Throwable $e) {
     fwrite(STDERR, "ERROR fetching Supabase data: " . $e->getMessage() . "\n");
     exit(1);
@@ -172,7 +213,8 @@ $counts = [
     'schools' => 0, 'users' => 0, 'scholarships' => 0, 'applications' => 0,
     'renewal_documents' => 0, 'renewal_schedules' => 0, 'announcements' => 0,
     'announcement_reactions' => 0, 'help_requests' => 0, 'scholar_term_records' => 0,
-    'user_notifications' => 0, 'pending_scholar_imports' => 0
+    'user_notifications' => 0, 'pending_scholar_imports' => 0,
+    'academic_terms' => 0, 'new_scholar_records' => 0
 ];
 
 $pdo->beginTransaction();
@@ -492,6 +534,44 @@ try {
             $insImp->execute([$supaId, $createdBy, $imp['name'] ?? '', $imp['email'] ?? '', $imp['first_name'] ?? null, $imp['middle_name'] ?? null, $imp['last_name'] ?? null, $imp['phone'] ?? null, $imp['sex'] ?? null, $imp['purok'] ?? null, $imp['barangay'] ?? null, $imp['municipality'] ?? null, $resolveSchool($imp['school'] ?? null), $imp['course'] ?? null, $imp['year_level'] ?? null, $imp['status'] ?? 'Pending', $reviewedBy, toMysqlDateTime($imp['reviewed_at'] ?? null), $created, $updated]);
         }
         $counts['pending_scholar_imports']++;
+    }
+
+    // 12. Academic terms metadata
+    $upsertAcademicTerm = $pdo->prepare(
+        'INSERT INTO academic_terms (term_key, academic_year, semester, fresh_start, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE fresh_start=VALUES(fresh_start), updated_at=VALUES(updated_at)'
+    );
+    foreach ($academicTerms as $at) {
+        $tKey = trim((string)($at['term_key'] ?? ''));
+        $aYear = trim((string)($at['academic_year'] ?? ''));
+        $sem = trim((string)($at['semester'] ?? ''));
+        if ($tKey === '' || $aYear === '' || $sem === '') continue;
+        $createdBy = isset($at['created_by'], $userMap[(string)$at['created_by']]) ? $userMap[(string)$at['created_by']] : null;
+        $created = toMysqlDateTime($at['created_at'] ?? null) ?: gmdate('Y-m-d H:i:s');
+        $updated = toMysqlDateTime($at['updated_at'] ?? null) ?: $created;
+        $upsertAcademicTerm->execute([$tKey, $aYear, $sem, !empty($at['fresh_start']) ? 1 : 0, $createdBy, $created, $updated]);
+        $counts['academic_terms']++;
+    }
+
+    // 13. First-Semester New Scholars permanent archive
+    $upsertNewRecord = $pdo->prepare(
+        'INSERT INTO new_scholar_records (academic_year, semester, email, name, first_name, middle_name, last_name, phone, sex, purok, barangay, municipality, school, course, year_level, imported_by, imported_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name=VALUES(name), first_name=VALUES(first_name), middle_name=VALUES(middle_name), last_name=VALUES(last_name), phone=VALUES(phone), sex=VALUES(sex), purok=VALUES(purok), barangay=VALUES(barangay), municipality=VALUES(municipality), school=VALUES(school), course=VALUES(course), year_level=VALUES(year_level), updated_at=VALUES(updated_at)'
+    );
+    foreach ($newScholarRecords as $ns) {
+        $aYear = trim((string)($ns['academic_year'] ?? ''));
+        $nsEmail = strtolower(trim((string)($ns['email'] ?? '')));
+        if ($aYear === '' || $nsEmail === '') continue;
+        $importedBy = isset($ns['imported_by'], $userMap[(string)$ns['imported_by']]) ? $userMap[(string)$ns['imported_by']] : null;
+        $importedAt = toMysqlDateTime($ns['imported_at'] ?? null) ?: gmdate('Y-m-d H:i:s');
+        $created = toMysqlDateTime($ns['created_at'] ?? null) ?: $importedAt;
+        $updated = toMysqlDateTime($ns['updated_at'] ?? null) ?: $created;
+        $upsertNewRecord->execute([
+            $aYear, $ns['semester'] ?? 'First Semester', $nsEmail, $ns['name'] ?? $nsEmail,
+            $ns['first_name'] ?? null, $ns['middle_name'] ?? null, $ns['last_name'] ?? null,
+            $ns['phone'] ?? null, $ns['sex'] ?? null, $ns['purok'] ?? null,
+            $ns['barangay'] ?? null, $ns['municipality'] ?? null, $ns['school'] ?? null,
+            $ns['course'] ?? null, $ns['year_level'] ?? null, $importedBy, $importedAt, $created, $updated
+        ]);
+        $counts['new_scholar_records']++;
     }
 
     $pdo->commit();
